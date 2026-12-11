@@ -78,7 +78,7 @@ export function useTheme(): ThemeContextValue {
 }
 
 interface ThemeToggleButtonProps {
-  variant?: 'icon' | 'pill' | 'sidebar';
+  variant?: 'icon' | 'pill' | 'sidebar' | 'sidebar-flat';
   className?: string;
 }
 
@@ -87,6 +87,29 @@ export function ThemeToggleButton({
   className = '',
 }: ThemeToggleButtonProps) {
   const { theme, isDark, setTheme, toggleTheme } = useTheme();
+
+  if (variant === 'sidebar-flat') {
+    return (
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'สลับเป็นโหมดสว่าง (Light Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)'}
+        className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]/60 dark:hover:text-[#F1F5F9] transition-colors ${className}`}
+      >
+        {isDark ? (
+          <>
+            <Sun className="h-4 w-4 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+            <span>โหมดสว่าง</span>
+          </>
+        ) : (
+          <>
+            <Moon className="h-4 w-4 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
+            <span>โหมดมืด</span>
+          </>
+        )}
+      </button>
+    );
+  }
 
   if (variant === 'sidebar') {
     return (

@@ -35,6 +35,7 @@ interface DashboardShellProps {
   sidebarExtraSlot?: ReactNode;
   mobileMenuOpen: boolean;
   onSetMobileMenuOpen: (open: boolean) => void;
+  contentMaxWidth?: 'default' | 'wide';
   children: ReactNode;
 }
 
@@ -46,7 +47,7 @@ function getRoleLabel(role: UserAccount['role']) {
 
 function getInitials(name: string) {
   const cleaned = name.trim();
-  if (!cleaned) return 'CM';
+  if (!cleaned) return 'นศ';
   const parts = cleaned.split(/\s+/);
   if (parts.length >= 2) {
     return `${parts[0].charAt(0)}${parts[1].charAt(0)}`.toUpperCase();
@@ -70,6 +71,7 @@ export function DashboardShell({
   sidebarExtraSlot,
   mobileMenuOpen,
   onSetMobileMenuOpen,
+  contentMaxWidth = 'default',
   children,
 }: DashboardShellProps) {
   const handleSelectItem = (key: string) => {
@@ -79,80 +81,75 @@ export function DashboardShell({
   };
 
   const renderSidebarBody = () => (
-    <div className="flex h-full flex-col justify-between bg-gradient-to-b from-[#0F295C] via-[#173775] to-[#1E3A8A] dark:from-[#0B1120] dark:via-[#0F172A] dark:to-[#172554] text-white">
+    <div className="flex h-full flex-col justify-between bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-[#F1F5F9]">
       <div className="flex flex-col min-h-0 flex-1">
-        {/* Top Brand Lockup -> Clickable to return Home */}
-        <div className="border-b border-white/12 px-4 py-4">
+        {/* Clean Minimal Brand Header */}
+        <div className="border-b border-[#F1F5F9] dark:border-[#1E293B] px-4 py-4">
           <button
             type="button"
             onClick={() => {
               onGoHome();
               onSetMobileMenuOpen(false);
             }}
-            className="group flex w-full items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-[#7DD3FC]"
-            title="กลับสู่หน้าหลัก (Dashboard)"
+            className="group flex w-full items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-[#2563EB]"
+            title="กลับสู่หน้าหลัก"
           >
-            <span className="inline-flex h-10 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-xs transition-transform duration-200 group-hover:scale-[1.03]">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#DCE6F2] dark:border-[#334155] bg-white p-1.5 shadow-2xs transition-transform duration-200 group-hover:scale-[1.03]">
               <img
                 src="/assets/aistudio/image_7437b452.png"
-                alt="EDU SOCIAL CARE CMRU"
+                alt="ระบบทุนการศึกษา สาขาวิชาสังคมศึกษา"
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-contain"
+                className="h-full w-full object-contain rounded-full"
               />
             </span>
             <span className="min-w-0">
-              <span className="block font-display text-sm font-bold tracking-tight text-white truncate">
-                EDU SOCIAL CARE
+              <span className="block font-display text-[13px] font-bold tracking-tight text-[#0F172A] dark:text-[#F1F5F9] truncate">
+                ระบบทุนการศึกษา
               </span>
-              <span className="block text-[11px] text-[#BAE6FD] truncate">
-                งานทุนการศึกษา &amp; กยศ. มร.ชม.
+              <span className="block text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                สาขาวิชาสังคมศึกษา
               </span>
             </span>
           </button>
         </div>
 
-        {/* User Profile Summary Card when logged in */}
+        {/* Clean Unboxed User Identity Row */}
         {user && (
-          <div className="mx-3 mt-3 rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur-xs">
+          <div className="border-b border-[#F1F5F9] dark:border-[#1E293B] px-4 py-3.5">
             <div className="flex items-center gap-3">
               {profilePhotoUrl ? (
                 <DriveImage
                   src={profilePhotoUrl}
                   driveFileId={profilePhotoDriveFileId || undefined}
                   alt={user.fullName}
-                  className="h-11 w-11 shrink-0 rounded-full border-2 border-[#7DD3FC]/80 object-cover bg-white"
+                  className="h-9 w-9 shrink-0 rounded-full border border-[#DCE6F2] dark:border-[#334155] object-cover bg-white"
                 />
               ) : (
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#7DD3FC]/70 bg-[#38BDF8] font-display text-sm font-bold text-[#0F172A]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EEF4FF] dark:bg-[#172554] font-display text-xs font-bold text-[#1D4ED8] dark:text-[#7DD3FC]">
                   {getInitials(user.fullName)}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-sm font-semibold text-white">
+                <p className="truncate font-display text-[13px] font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                   {user.fullName}
                 </p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center rounded-md bg-[#38BDF8]/20 px-2 py-0.5 text-[11px] font-medium text-[#BAE6FD]">
-                    {getRoleLabel(user.role)}
-                  </span>
-                </div>
-                <p className="mt-1 truncate text-[11px] text-sky-100/75 tabular-nums">
-                  {user.studentId ? `รหัส ${user.studentId}` : user.username}
+                <p className="truncate text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  {getRoleLabel(user.role)}
                 </p>
               </div>
             </div>
           </div>
         )}
 
-        {/* Navigation Groups */}
-        <nav aria-label="เมนูหลักระบบ" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        {/* Flat Airy Navigation List */}
+        <nav aria-label="เมนูหลักระบบ" className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
           {navGroups.map((group, idx) => (
-            <div key={group.title || `group-${idx}`} className="space-y-1">
-              {group.title && (
-                <p className="px-3 pb-1 text-[11px] font-medium tracking-wide text-[#BAE6FD]/85 uppercase">
-                  {group.title}
-                </p>
-              )}
+            <div
+              key={group.title || `group-${idx}`}
+              className={`space-y-1 ${
+                idx > 0 ? 'border-t border-[#F1F5F9] dark:border-[#1E293B] pt-3' : ''
+              }`}
+            >
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = activeNavKey === item.key;
@@ -162,16 +159,18 @@ export function DashboardShell({
                     type="button"
                     disabled={item.disabled}
                     onClick={() => handleSelectItem(item.key)}
-                    className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium whitespace-nowrap transition-all ${
+                    className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-white text-[#1E3A8A] font-semibold border border-sky-200 shadow-xs dark:bg-[#2563EB] dark:text-white dark:border-sky-400/50'
-                        : 'text-sky-50/90 border border-transparent hover:bg-white/12 hover:text-white'
+                        ? 'bg-[#EEF4FF] text-[#1D4ED8] font-semibold dark:bg-[#1E293B] dark:text-[#7DD3FC]'
+                        : 'text-[#334155] font-medium hover:bg-[#F8FAFC] hover:text-[#0F172A] dark:text-[#CBD5E1] dark:hover:bg-[#1E293B]/60 dark:hover:text-[#F1F5F9]'
                     } disabled:opacity-45 disabled:cursor-not-allowed`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
-                          active ? 'text-[#2563EB] dark:text-white' : 'text-sky-200/80'
+                          active
+                            ? 'text-[#2563EB] dark:text-[#7DD3FC]'
+                            : 'text-[#64748B] dark:text-[#94A3B8]'
                         }`}
                         aria-hidden="true"
                       />
@@ -179,10 +178,10 @@ export function DashboardShell({
                     </span>
                     {item.badge !== undefined && item.badge !== '' && (
                       <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                        className={`shrink-0 text-[11px] font-medium tabular-nums ${
                           active
-                            ? 'bg-[#1E3A8A] text-white dark:bg-white dark:text-[#1E3A8A]'
-                            : 'bg-white/15 text-white/95'
+                            ? 'text-[#1D4ED8] dark:text-[#7DD3FC]'
+                            : 'text-[#64748B] dark:text-[#94A3B8]'
                         }`}
                       >
                         {item.badge}
@@ -195,46 +194,40 @@ export function DashboardShell({
           ))}
 
           {sidebarExtraSlot && (
-            <div className="border-t border-white/12 pt-3">{sidebarExtraSlot}</div>
-          )}
-
-          {user && onLogout && (
-            <div className="border-t border-white/12 pt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  onSetMobileMenuOpen(false);
-                  onLogout();
-                }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-rose-200 hover:bg-white/10 hover:text-white transition-colors"
-              >
-                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>ออกจากระบบ</span>
-              </button>
+            <div className="border-t border-[#F1F5F9] dark:border-[#1E293B] pt-3">
+              {sidebarExtraSlot}
             </div>
           )}
         </nav>
       </div>
 
-      {/* Theme Switcher & Institutional Motto Footer */}
-      <div className="border-t border-white/12 p-3.5 space-y-2.5">
-        <ThemeToggleButton variant="sidebar" />
-        <div className="rounded-xl border border-white/12 bg-slate-950/30 p-3 space-y-1">
-          <p className="font-display text-xs font-semibold text-[#7DD3FC]">
-            Your Education, Our Care.
-          </p>
-          <p className="text-[11px] leading-relaxed text-sky-100/80">
-            สาขาวิชาสังคมศึกษา คณะครุศาสตร์ มหาวิทยาลัยราชภัฏเชียงใหม่
-          </p>
-        </div>
+      {/* Minimal Bottom Controls: Theme Toggle + Logout */}
+      <div className="border-t border-[#F1F5F9] dark:border-[#1E293B] p-3 space-y-1">
+        <ThemeToggleButton variant="sidebar-flat" />
+        {user && onLogout && (
+          <button
+            type="button"
+            onClick={() => {
+              onSetMobileMenuOpen(false);
+              onLogout();
+            }}
+            className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 transition-colors"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>ออกจากระบบ</span>
+          </button>
+        )}
       </div>
     </div>
   );
 
+  const containerMaxClass =
+    contentMaxWidth === 'wide' ? 'max-w-[1260px]' : 'max-w-[960px]';
+
   return (
-    <div className="flex min-h-screen bg-[#F4F8FC] text-[#0F172A] dark:bg-[#0B1120] dark:text-[#F1F5F9] print:bg-white print:text-[#0F172A]">
-      {/* Fixed Desktop Sidebar */}
-      <aside className="no-print hidden lg:block w-[264px] shrink-0 sticky top-0 h-screen border-r border-[#172D6B] dark:border-[#1E293B]">
+    <div className="flex min-h-screen bg-[#F6F9FD] bg-[radial-gradient(circle_at_55%_25%,rgba(59,130,246,0.09),rgba(147,197,253,0.03)_45%,transparent_72%)] text-[#0F172A] dark:bg-[#0B1120] dark:bg-[radial-gradient(circle_at_55%_25%,rgba(37,99,235,0.12),transparent_68%)] dark:text-[#F1F5F9] print:bg-white print:text-[#0F172A]">
+      {/* Fixed Crisp White Left Sidebar */}
+      <aside className="no-print hidden lg:block w-[248px] shrink-0 sticky top-0 h-screen border-r border-[#E8EFF8] dark:border-[#1E293B]">
         {renderSidebarBody()}
       </aside>
 
@@ -247,20 +240,20 @@ export function DashboardShell({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => onSetMobileMenuOpen(false)}
-              className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+              className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
             />
             <motion.aside
-              initial={{ x: -270 }}
+              initial={{ x: -260 }}
               animate={{ x: 0 }}
-              exit={{ x: -270 }}
+              exit={{ x: -260 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10 flex w-[264px] max-w-[85vw] flex-col shadow-2xl"
+              className="relative z-10 flex w-[256px] max-w-[85vw] flex-col shadow-xl border-r border-[#E8EFF8] dark:border-[#1E293B]"
             >
               <button
                 type="button"
                 onClick={() => onSetMobileMenuOpen(false)}
                 aria-label="ปิดเมนู"
-                className="absolute right-3 top-3.5 z-20 rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20"
+                className="absolute right-3 top-3.5 z-20 rounded-lg p-1.5 text-[#64748B] hover:bg-[#F1F5F9] dark:text-[#94A3B8] dark:hover:bg-[#1E293B]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -272,61 +265,49 @@ export function DashboardShell({
 
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Single Unified Top Utility Header */}
-        <header className="no-print sticky top-0 z-30 border-b border-[#DCE6F2] bg-white/95 dark:border-[#334155] dark:bg-[#111827]/95 backdrop-blur-md">
-          <div className="h-[2px] w-full bg-gradient-to-r from-[#1E3A8A] via-[#38BDF8] to-[#1E3A8A]" />
-          <div className="flex min-h-[60px] flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-2.5">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onSetMobileMenuOpen(true)}
-                aria-label="เปิดเมนูหลัก"
-                className="lg:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F2] bg-[#F4F8FC] text-[#1E3A8A] hover:bg-[#E8F1FC] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#7DD3FC] dark:hover:bg-[#273549] transition-colors"
-              >
-                <Menu className="h-5 w-5" aria-hidden="true" />
-              </button>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0F172A] dark:text-[#F1F5F9] truncate">
-                    {pageTitle}
-                  </h1>
-                  {breadcrumb && (
-                    <span className="hidden sm:inline text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
-                      · {breadcrumb}
-                    </span>
-                  )}
-                </div>
-                {pageSubtitle && (
-                  <p className="hidden sm:block text-xs text-[#64748B] dark:text-[#94A3B8] truncate">
-                    {pageSubtitle}
+        {/* Compact Mobile-Only Top Bar (under 15% mobile height) */}
+        <header className="no-print lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#E8EFF8] bg-white/95 dark:border-[#1E293B] dark:bg-[#0F172A]/95 backdrop-blur-md px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onSetMobileMenuOpen(true)}
+              aria-label="เปิดเมนูหลัก"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F2] bg-[#F8FAFC] text-[#1E3A8A] hover:bg-[#EFF6FF] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#7DD3FC] transition-colors"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <span className="font-display text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9] truncate">
+              {pageTitle}
+            </span>
+          </div>
+          <ThemeToggleButton variant="icon" />
+        </header>
+
+        {/* Airy Workspace Canvas */}
+        <main className="dashboard-main-content flex-1 min-w-0 px-4 sm:px-8 lg:px-10 py-6 sm:py-9">
+          <div className={`mx-auto w-full ${containerMaxClass} space-y-6`}>
+            {/* Clean Inline Page Header */}
+            <div className="no-print flex flex-wrap items-end justify-between gap-4">
+              <div className="min-w-0 space-y-1">
+                <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#F1F5F9]">
+                  {pageTitle}
+                </h1>
+                {(pageSubtitle || breadcrumb) && (
+                  <p className="text-xs sm:text-sm text-[#64748B] dark:text-[#94A3B8]">
+                    {pageSubtitle || breadcrumb}
                   </p>
                 )}
               </div>
+              {topRightSlot && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {topRightSlot}
+                </div>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <ThemeToggleButton variant="icon" />
-              {topRightSlot}
-            </div>
+            {children}
           </div>
-        </header>
-
-        {/* Workspace Canvas */}
-        <main className="dashboard-main-content flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6">
-          {children}
         </main>
-
-        {/* Minimal Footer */}
-        <footer className="no-print border-t border-[#DCE6F2] bg-white/80 dark:border-[#334155] dark:bg-[#0F172A]/90 px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-            <span>
-              EDU SOCIAL CARE CMRU · งานทุนการศึกษา &amp; กยศ. สาขาวิชาสังคมศึกษา มหาวิทยาลัยราชภัฏเชียงใหม่
-            </span>
-            <span className="font-display font-medium text-[#1E3A8A] dark:text-[#7DD3FC]">
-              Your Education, Our Care.
-            </span>
-          </div>
-        </footer>
       </div>
     </div>
   );

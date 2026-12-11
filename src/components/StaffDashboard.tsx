@@ -793,6 +793,7 @@ export function StaffDashboard({
       onLogout={onLogout}
       mobileMenuOpen={mobileMenuOpen}
       onSetMobileMenuOpen={setMobileMenuOpen}
+      contentMaxWidth="wide"
       topRightSlot={
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="staff-top-year" className="sr-only">
@@ -802,7 +803,7 @@ export function StaffDashboard({
             id="staff-top-year"
             value={filterYear}
             onChange={(e) => setFilterYear(e.target.value as AcademicYear | 'all')}
-            className="rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9]"
+            className="rounded-xl border border-[#DCE6F2] dark:border-[#334155] bg-white dark:bg-[#111827] px-3 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9]"
           >
             <option value="all">ทุกปีการศึกษา ({students.length} คน)</option>
             {ACADEMIC_YEARS.map((y) => (
@@ -1001,7 +1002,7 @@ export function StaffDashboard({
                     return (
                       <div
                         key={card.title}
-                        className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-5 flex items-start gap-4 surface-card transition-transform duration-200 hover:-translate-y-0.5"
+                        className="rounded-2xl border border-[#E8EFF8] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-5 flex items-start gap-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)] transition-transform duration-200 hover:-translate-y-0.5"
                       >
                         <div
                           className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${card.iconBg}`}
