@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState, type SetStateAction } from 'react';
-import { Edit3, Award, CheckCircle2, X, Trash2, AlertTriangle, Plus } from 'lucide-react';
+import {
+  Edit3,
+  Award,
+  CheckCircle2,
+  X,
+  Trash2,
+  AlertTriangle,
+  FileUp,
+  FileSpreadsheet,
+} from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { api } from '../services/api';
-import type { BasicInfoData, ParentInfo, ReceivedScholarshipItem } from '../types/scholarship';
+import type { BasicInfoData, ParentInfo } from '../types/scholarship';
 import {
   ACADEMIC_YEARS,
+  SCHOLARSHIP_PRESET_OPTIONS,
   YEAR_LEVELS,
+  buildReceivedScholarshipsFromChecklist,
+  extractScholarshipChecklistState,
   formatReceivedScholarshipsText,
   sanitizeReceivedScholarships,
 } from '../utils/scholarshipLogic';
@@ -19,9 +31,16 @@ interface StudentBasicInfoFormProps {
   draftBasicInfo?: BasicInfoData | null;
   onDraftChange?: (draft: BasicInfoData | null) => void;
   onUpdated: (next: BasicInfoData) => void;
+  onGoToDocuments?: () => void;
   onGoToApplication: () => void;
   onDeleteAccount?: () => Promise<void>;
 }
+
+const INPUT_CLASS =
+  'w-full rounded-xl border border-[#DCE6F2] dark:border-[#334155] bg-[#F8FBFF] dark:bg-[#0F172A] text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] px-3.5 py-2 text-sm focus:border-[#2563EB] focus:bg-white dark:focus:bg-[#0B1120] focus:outline-none transition-colors';
+
+const CARD_INPUT_CLASS =
+  'w-full rounded-xl border border-[#DCE6F2] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] px-3.5 py-2 text-sm focus:border-[#2563EB] focus:outline-none transition-colors';
 
 function ParentFieldsGroup({
   title,
@@ -41,22 +60,22 @@ function ParentFieldsGroup({
   onRelationshipChange?: (val: string) => void;
 }) {
   return (
-    <div className="rounded-xl border border-[#EAE0CE] dark:border-[#343842] bg-[#FAF6EE]/60 dark:bg-[#1B1D23] p-5 space-y-4">
-      <h4 className="font-display text-sm font-semibold text-[#7A1629] dark:text-[#F3B9C3]">{title}</h4>
+    <div className="rounded-xl border border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC]/70 dark:bg-[#0F172A]/70 p-5 space-y-4">
+      <h4 className="font-display text-sm font-bold text-[#1E3A8A] dark:text-[#93C5FD]">{title}</h4>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="md:col-span-2 space-y-1">
-          <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+          <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             ชื่อ-นามสกุล {required ? '*' : ''}
           </label>
           <input
             type="text"
             value={value.fullName}
             onChange={(e) => onChange({ ...value, fullName: e.target.value })}
-            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+            className={CARD_INPUT_CLASS}
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+          <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             สถานภาพ {required ? '*' : ''}
           </label>
           <select
@@ -67,7 +86,7 @@ function ParentFieldsGroup({
                 status: e.target.value as ParentInfo['status'],
               })
             }
-            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+            className={CARD_INPUT_CLASS}
           >
             <option value="">-- เลือก --</option>
             <option value="ยังมีชีวิตอยู่">ยังมีชีวิตอยู่</option>
@@ -77,7 +96,7 @@ function ParentFieldsGroup({
 
         {showRelationship && (
           <div className="space-y-1">
-            <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+            <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
               ความสัมพันธ์กับผู้ปกครอง
             </label>
             <input
@@ -85,64 +104,64 @@ function ParentFieldsGroup({
               value={relationshipValue}
               onChange={(e) => onRelationshipChange?.(e.target.value)}
               placeholder="เช่น ป้า, ลุง, ยาย"
-              className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
+              className={CARD_INPUT_CLASS}
             />
           </div>
         )}
 
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+          <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             อายุ {required ? '*' : ''}
           </label>
           <input
             type="text"
             value={value.age}
             onChange={(e) => onChange({ ...value, age: e.target.value })}
-            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+            className={`${CARD_INPUT_CLASS} tabular-nums`}
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+          <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             อาชีพ {required ? '*' : ''}
           </label>
           <input
             type="text"
             value={value.occupation}
             onChange={(e) => onChange({ ...value, occupation: e.target.value })}
-            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+            className={CARD_INPUT_CLASS}
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+          <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             สถานที่ทำงาน {required ? '*' : ''}
           </label>
           <input
             type="text"
             value={value.workplace}
             onChange={(e) => onChange({ ...value, workplace: e.target.value })}
-            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+            className={CARD_INPUT_CLASS}
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+          <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             รายได้ต่อเดือน (บาท) {required ? '*' : ''}
           </label>
           <input
             type="text"
             value={value.monthlyIncome}
             onChange={(e) => onChange({ ...value, monthlyIncome: e.target.value })}
-            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+            className={`${CARD_INPUT_CLASS} tabular-nums`}
           />
         </div>
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+          <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             เบอร์โทรศัพท์ {required ? '*' : ''}
           </label>
           <input
             type="text"
             value={value.phone}
             onChange={(e) => onChange({ ...value, phone: e.target.value })}
-            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+            className={`${CARD_INPUT_CLASS} tabular-nums`}
           />
         </div>
       </div>
@@ -155,19 +174,35 @@ export function StudentBasicInfoForm({
   draftBasicInfo,
   onDraftChange,
   onUpdated,
+  onGoToDocuments,
   onGoToApplication,
   onDeleteAccount,
 }: StudentBasicInfoFormProps) {
-  const [form, setFormState] = useState<BasicInfoData>(() => {
-    const source = draftBasicInfo || basicInfo;
-    return {
-      ...source,
-      receivedScholarships:
-        source.hasOtherScholarship === 'ได้รับทุน'
-          ? sanitizeReceivedScholarships(source.receivedScholarships, source.otherScholarshipDetail)
-          : [],
-    };
-  });
+  const initialSource = draftBasicInfo || basicInfo;
+  const initialChecklist = extractScholarshipChecklistState(
+    initialSource.hasOtherScholarship === 'ได้รับทุน' ? initialSource.receivedScholarships : [],
+    initialSource.hasOtherScholarship === 'ได้รับทุน' ? initialSource.otherScholarshipDetail : ''
+  );
+
+  const [form, setFormState] = useState<BasicInfoData>(() => ({
+    ...initialSource,
+    receivedScholarships:
+      initialSource.hasOtherScholarship === 'ได้รับทุน'
+        ? sanitizeReceivedScholarships(
+            initialSource.receivedScholarships,
+            initialSource.otherScholarshipDetail
+          )
+        : [],
+  }));
+
+  const [selectedPresets, setSelectedPresets] = useState<string[]>(initialChecklist.selectedPresets);
+  const [hasOtherScholarshipOption, setHasOtherScholarshipOption] = useState<boolean>(
+    initialChecklist.hasOther
+  );
+  const [otherScholarshipText, setOtherScholarshipText] = useState<string>(
+    initialChecklist.otherText
+  );
+
   const isDirtyRef = useRef(Boolean(draftBasicInfo));
   const setForm = (updater: SetStateAction<BasicInfoData>) => {
     isDirtyRef.current = true;
@@ -204,39 +239,50 @@ export function StudentBasicInfoForm({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showGpaModal, showDeleteConfirm, deletingAccount]);
 
-  const createEmptyScholarshipItem = (): ReceivedScholarshipItem => ({
-    id: `sch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    name: '',
-    provider: '',
-  });
+  const applyScholarshipChecklist = (
+    nextPresets: string[],
+    nextHasOther: boolean,
+    nextOtherText: string
+  ) => {
+    setSelectedPresets(nextPresets);
+    setHasOtherScholarshipOption(nextHasOther);
+    setOtherScholarshipText(nextOtherText);
 
-  const handleAddScholarship = () => {
+    const nextItems = buildReceivedScholarshipsFromChecklist(
+      nextPresets,
+      nextHasOther,
+      nextOtherText
+    );
+    const hasAnyChecked = nextPresets.length > 0 || nextHasOther;
+    const summaryText = nextItems.map((s) => s.name).join(', ');
+
     setForm((prev) => ({
       ...prev,
-      hasOtherScholarship: 'ได้รับทุน',
-      receivedScholarships: [...(prev.receivedScholarships || []), createEmptyScholarshipItem()],
+      hasOtherScholarship: hasAnyChecked ? 'ได้รับทุน' : 'ไม่ได้รับทุน',
+      receivedScholarships: nextItems,
+      otherScholarshipDetail: summaryText,
     }));
   };
 
-  const handleUpdateScholarship = (
-    index: number,
-    patch: Partial<ReceivedScholarshipItem>
-  ) => {
-    setForm((prev) => {
-      const list = [...(prev.receivedScholarships || [])];
-      list[index] = { ...list[index], ...patch };
-      return { ...prev, receivedScholarships: list };
-    });
+  const handleTogglePreset = (option: string) => {
+    const exists = selectedPresets.includes(option);
+    const nextPresets = exists
+      ? selectedPresets.filter((item) => item !== option)
+      : [...selectedPresets, option];
+    applyScholarshipChecklist(nextPresets, hasOtherScholarshipOption, otherScholarshipText);
   };
 
-  const handleRemoveScholarship = (index: number) => {
-    setForm((prev) => {
-      const nextList = (prev.receivedScholarships || []).filter((_, idx) => idx !== index);
-      return {
-        ...prev,
-        receivedScholarships: nextList,
-      };
-    });
+  const handleToggleOtherOption = () => {
+    const nextHasOther = !hasOtherScholarshipOption;
+    applyScholarshipChecklist(
+      selectedPresets,
+      nextHasOther,
+      nextHasOther ? otherScholarshipText : ''
+    );
+  };
+
+  const handleOtherTextChange = (val: string) => {
+    applyScholarshipChecklist(selectedPresets, hasOtherScholarshipOption, val);
   };
 
   const handlePdpaConsent = async (consented: boolean) => {
@@ -260,19 +306,19 @@ export function StudentBasicInfoForm({
 
   const renderSelfDeleteSection = () =>
     onDeleteAccount ? (
-      <section className="rounded-2xl border border-[#FCA5A5]/70 dark:border-red-900/60 bg-white dark:bg-[#22242B] p-5 flex flex-wrap items-center justify-between gap-4">
+      <section className="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-[#111827] p-5 flex flex-wrap items-center justify-between gap-4 surface-card">
         <div className="space-y-0.5">
-          <h3 className="font-display text-sm font-bold text-[#991B1B] dark:text-red-300">
+          <h3 className="font-display text-sm font-bold text-rose-700 dark:text-rose-300">
             การลบบัญชีผู้ใช้และข้อมูลส่วนบุคคล (PDPA)
           </h3>
-          <p className="text-xs text-[#66585B] dark:text-[#A19B91]">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
             หากต้องการยกเลิกการใช้งาน สามารถลบบัญชีและข้อมูลทั้งหมดออกจากระบบได้ถาวร
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowDeleteConfirm(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#FCA5A5] dark:border-red-900/70 bg-[#FEF2F2] dark:bg-red-950/40 px-4 py-2 text-xs font-semibold text-[#991B1B] dark:text-red-300 hover:bg-[#FEE2E2] dark:hover:bg-red-950/70 transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/40 px-4 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors"
         >
           <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>ลบบัญชีผู้ใช้ของฉัน</span>
@@ -295,7 +341,7 @@ export function StudentBasicInfoForm({
           onClick={(e) => {
             if (!deletingAccount && e.target === e.currentTarget) setShowDeleteConfirm(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-[2px] p-4"
         >
           <motion.div
             initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
@@ -306,18 +352,18 @@ export function StudentBasicInfoForm({
               ease: [0.16, 1, 0.3, 1],
             }}
             style={{ willChange: 'transform, opacity' }}
-            className="w-full max-w-md rounded-2xl border border-[#FCA5A5] dark:border-red-900/70 bg-white dark:bg-[#22242B] p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-white dark:bg-[#111827] p-6 space-y-4 shadow-xl"
           >
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF2F2] dark:bg-red-950/60 text-[#B91C1C] dark:text-red-300">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300">
                 <AlertTriangle className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="font-display text-lg font-bold text-[#991B1B] dark:text-red-300">
+                <h3 className="font-display text-lg font-bold text-rose-700 dark:text-rose-300">
                   ยืนยันการลบบัญชีผู้ใช้
                 </h3>
-                <p className="text-xs text-[#66585B] dark:text-[#A19B91] mt-1 leading-relaxed">
-                  ข้อมูลพื้นฐาน ใบสมัครทุน ผลการเรียน และชั่วโมงจิตอาสาของคุณจะถูกลบออกจากระบบถาวร และไม่สามารถกู้คืนได้
+                <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1 leading-relaxed">
+                  ข้อมูลพื้นฐาน เอกสารส่วนตัว ใบสมัครทุน ผลการเรียน และชั่วโมงจิตอาสาของคุณจะถูกลบออกจากระบบถาวร และไม่สามารถกู้คืนได้
                 </p>
               </div>
             </div>
@@ -326,7 +372,7 @@ export function StudentBasicInfoForm({
                 type="button"
                 disabled={deletingAccount}
                 onClick={() => setShowDeleteConfirm(false)}
-                className="rounded-xl border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] px-4 py-2 text-sm text-[#5A4B4E] dark:text-[#D1CBC2] hover:bg-[#FAF6EE] dark:hover:bg-[#2B2F3A]"
+                className="rounded-xl border border-[#DCE6F2] dark:border-[#334155] bg-white dark:bg-[#1E293B] px-4 py-2 text-sm text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F4F8FC] dark:hover:bg-[#334155]"
               >
                 ยกเลิก
               </button>
@@ -344,7 +390,7 @@ export function StudentBasicInfoForm({
                     setDeletingAccount(false);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#B91C1C] px-4 py-2 text-sm font-medium text-white hover:bg-[#991B1B] disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60"
               >
                 <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{deletingAccount ? 'กำลังลบบัญชี...' : 'ยืนยันลบบัญชี'}</span>
@@ -364,8 +410,8 @@ export function StudentBasicInfoForm({
             role={feedback.type === 'error' ? 'alert' : 'status'}
             className={`rounded-xl border px-4 py-3 text-sm ${
               feedback.type === 'error'
-                ? 'border-[#FCA5A5] dark:border-red-900/70 bg-[#FEF2F2] dark:bg-red-950/50 text-[#991B1B] dark:text-red-300'
-                : 'border-[#86EFAC] dark:border-emerald-900/70 bg-[#F0FDF4] dark:bg-emerald-950/50 text-[#166534] dark:text-emerald-300'
+                ? 'border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                : 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {feedback.text}
@@ -384,10 +430,12 @@ export function StudentBasicInfoForm({
 
   const handleSave = async (asDraft: boolean) => {
     setFeedback(null);
-    const cleanedScholarships =
-      form.hasOtherScholarship === 'ได้รับทุน'
-        ? sanitizeReceivedScholarships(form.receivedScholarships)
-        : [];
+    const cleanedScholarships = buildReceivedScholarshipsFromChecklist(
+      selectedPresets,
+      hasOtherScholarshipOption,
+      otherScholarshipText
+    );
+    const hasAnySelected = selectedPresets.length > 0 || hasOtherScholarshipOption;
 
     if (!asDraft) {
       if (!form.studentId.trim() || !form.fullName.trim() || !form.phone.trim()) {
@@ -405,10 +453,10 @@ export function StudentBasicInfoForm({
         setShowGpaModal(true);
         return;
       }
-      if (form.hasOtherScholarship === 'ได้รับทุน' && cleanedScholarships.length === 0) {
+      if (hasOtherScholarshipOption && !otherScholarshipText.trim()) {
         setFeedback({
           type: 'error',
-          text: 'กรุณาระบุชื่อทุนการศึกษาที่ได้รับอย่างน้อย 1 รายการ (หรือเลือก "ไม่ได้รับทุน")',
+          text: 'กรุณาพิมพ์ระบุชื่อทุนการศึกษาในช่อง "อื่นๆ โปรดระบุ"',
         });
         return;
       }
@@ -416,14 +464,11 @@ export function StudentBasicInfoForm({
 
     setSaving(true);
     try {
-      const summaryText =
-        form.hasOtherScholarship === 'ได้รับทุน'
-          ? cleanedScholarships
-              .map((s) => (s.provider ? `${s.name} (${s.provider})` : s.name))
-              .join(', ')
-          : '';
+      const summaryText = cleanedScholarships.map((s) => s.name).join(', ');
       const payload: BasicInfoData = {
         ...form,
+        hasOtherScholarship:
+          cleanedScholarships.length > 0 || hasAnySelected ? 'ได้รับทุน' : 'ไม่ได้รับทุน',
         receivedScholarships: cleanedScholarships,
         otherScholarshipDetail: summaryText,
         isDraft: asDraft,
@@ -431,6 +476,18 @@ export function StudentBasicInfoForm({
       const res = await api.saveBasicInfo(payload);
       isDirtyRef.current = false;
       setFormState(res.basicInfo);
+      const nextState = extractScholarshipChecklistState(
+        res.basicInfo.hasOtherScholarship === 'ได้รับทุน'
+          ? res.basicInfo.receivedScholarships
+          : [],
+        res.basicInfo.hasOtherScholarship === 'ได้รับทุน'
+          ? res.basicInfo.otherScholarshipDetail
+          : ''
+      );
+      setSelectedPresets(nextState.selectedPresets);
+      setHasOtherScholarshipOption(nextState.hasOther);
+      setOtherScholarshipText(nextState.otherText);
+
       onDraftChange?.(null);
       onUpdated(res.basicInfo);
       if (!asDraft) {
@@ -438,7 +495,7 @@ export function StudentBasicInfoForm({
       }
       const successMessage = asDraft
         ? 'บันทึกฉบับร่างข้อมูลพื้นฐานเรียบร้อยแล้ว'
-        : 'บันทึกข้อมูลพื้นฐานเรียบร้อยแล้ว ระบบแสดงข้อมูลทั้งหมดด้านล่างและสามารถแก้ไขได้ตลอดเวลา';
+        : 'บันทึกข้อมูลพื้นฐานเรียบร้อยแล้ว สามารถไปอัปโหลดเอกสารส่วนตัวหรือกรอกใบสมัครทุนได้ทันที';
       setFeedback({
         type: 'success',
         text: successMessage,
@@ -454,39 +511,53 @@ export function StudentBasicInfoForm({
     }
   };
 
+  const totalSelectedScholarships =
+    selectedPresets.length + (hasOtherScholarshipOption ? 1 : 0);
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 surface-card">
         <div>
-          <h2 className="font-display text-xl font-bold text-[#7A1629] dark:text-[#F3B9C3]">
-            1. ข้อมูลพื้นฐานนักศึกษา
+          <h2 className="font-display text-xl font-bold text-[#1E3A8A] dark:text-[#93C5FD]">
+            ส่วนที่ 1 ข้อมูลพื้นฐานนักศึกษา
           </h2>
-          <p className="text-sm text-[#66585B] dark:text-[#A19B91]">
+          <p className="text-sm text-[#64748B] dark:text-[#94A3B8] mt-0.5">
             ยินยอม PDPA เมื่อ{' '}
             {form.pdpaConsentedAt
               ? new Date(form.pdpaConsentedAt).toLocaleDateString('th-TH')
               : 'เรียบร้อยแล้ว'}{' '}
-            · ข้อมูลนี้จะถูกดึงไปใช้ในใบสมัครทุนการศึกษาโดยอัตโนมัติ
+            · สามารถกดดึงข้อมูลนี้ไปเติมในใบสมัครทุนได้อัตโนมัติ
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {!isEditing && (
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#7A1629] dark:border-[#E8C97A]/50 bg-white dark:bg-[#1B1D23] px-4 py-2 text-sm font-medium text-[#7A1629] dark:text-[#F8E7B8] hover:bg-[#FAF6EE] dark:hover:bg-[#2B2F3A]"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#BFDBFE] dark:border-[#1E40AF] bg-[#EFF6FF] dark:bg-[#1E293B] px-4 py-2 text-sm font-medium text-[#1E3A8A] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#334155] transition-colors"
             >
               <Edit3 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>แก้ไขข้อมูลพื้นฐาน</span>
             </button>
           )}
+          {onGoToDocuments && (
+            <button
+              type="button"
+              onClick={onGoToDocuments}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#DCE6F2] dark:border-[#334155] bg-white dark:bg-[#1E293B] px-4 py-2 text-sm font-medium text-[#1E3A8A] dark:text-[#E2E8F0] hover:bg-[#F4F8FC] dark:hover:bg-[#334155] transition-colors"
+            >
+              <FileUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>ไปส่วนที่ 2: เอกสารส่วนตัว</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onGoToApplication}
-            className="rounded-lg bg-[#C6922C] px-4 py-2 text-sm font-medium text-white hover:bg-[#AD7D21]"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-medium text-white hover:bg-[#1D4ED8] transition-colors"
           >
-            ไปหน้าสมัครทุนการศึกษา
+            <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>ไปหน้าสมัครทุน</span>
           </button>
         </div>
       </div>
@@ -496,8 +567,8 @@ export function StudentBasicInfoForm({
           role={feedback.type === 'error' ? 'alert' : 'status'}
           className={`rounded-xl border px-4 py-3 text-sm ${
             feedback.type === 'error'
-              ? 'border-[#FCA5A5] dark:border-red-900/70 bg-[#FEF2F2] dark:bg-red-950/50 text-[#991B1B] dark:text-red-300'
-              : 'border-[#86EFAC] dark:border-emerald-900/70 bg-[#F0FDF4] dark:bg-emerald-950/50 text-[#166534] dark:text-emerald-300'
+              ? 'border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+              : 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
           }`}
         >
           {feedback.text}
@@ -506,83 +577,102 @@ export function StudentBasicInfoForm({
 
       {/* Summary View after Saving */}
       {!isEditing && (
-        <section className="rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 lg:p-8 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EAE0CE] dark:border-[#343842] pb-5">
+        <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 lg:p-8 space-y-6 surface-card">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2ECF7] dark:border-[#1E293B] pb-5">
             <div className="flex items-center gap-4">
               {form.profilePhoto ? (
                 <DriveImage
                   src={form.profilePhoto.url}
                   driveFileId={form.profilePhoto.driveFileId}
                   alt="รูปติดบัตรนักศึกษา 1.5 นิ้ว"
-                  className="h-24 w-20 rounded-lg border border-[#D8C6A6] dark:border-[#434856] object-cover"
+                  className="h-24 w-20 rounded-xl border border-[#DCE6F2] dark:border-[#334155] object-cover"
                 />
               ) : (
-                <div className="flex h-24 w-20 items-center justify-center rounded-lg border border-dashed border-[#D8C6A6] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1B1D23] text-xs text-[#66585B] dark:text-[#A19B91]">
+                <div className="flex h-24 w-20 items-center justify-center rounded-xl border border-dashed border-[#DCE6F2] dark:border-[#334155] bg-[#F4F8FC] dark:bg-[#0F172A] text-xs text-[#64748B] dark:text-[#94A3B8]">
                   ไม่มีรูป 1.5&quot;
                 </div>
               )}
               <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534] dark:text-emerald-400">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   <span>บันทึกข้อมูลพื้นฐานแล้ว</span>
                 </div>
-                <h3 className="font-display text-lg font-bold text-[#23181A] dark:text-[#F2EFEA] mt-0.5">
+                <h3 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#F1F5F9] mt-0.5">
                   {form.fullName || '-'}
                 </h3>
-                <p className="text-sm text-[#66585B] dark:text-[#A19B91] tabular-nums">
+                <p className="text-sm text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                   รหัสนักศึกษา {form.studentId || '-'} · {form.yearLevel} · ปีการศึกษา {form.academicYear}
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 rounded-xl bg-[#FAF6EE] dark:bg-[#1B1D23] px-5 py-3 border border-[#EAE0CE] dark:border-[#343842] text-center">
+            <div className="grid grid-cols-3 gap-4 rounded-xl bg-[#F4F8FC] dark:bg-[#0F172A] px-5 py-3 border border-[#DCE6F2] dark:border-[#1E293B] text-center">
               <div>
-                <p className="text-[11px] text-[#66585B] dark:text-[#A19B91]">GPAX</p>
-                <p className="font-display text-base font-bold text-[#7A1629] dark:text-[#F3B9C3] tabular-nums">
+                <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">GPAX</p>
+                <p className="font-display text-base font-bold text-[#1E3A8A] dark:text-[#93C5FD] tabular-nums">
                   {form.gpax || '-'}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-[#66585B] dark:text-[#A19B91]">ภาคเรียนที่ 1</p>
-                <p className="font-display text-base font-bold text-[#23181A] dark:text-[#F2EFEA] tabular-nums">
+                <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">ภาคเรียนที่ 1</p>
+                <p className="font-display text-base font-bold text-[#0F172A] dark:text-[#F1F5F9] tabular-nums">
                   {form.gpaTerm1 || '-'}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-[#66585B] dark:text-[#A19B91]">ภาคเรียนที่ 2</p>
-                <p className="font-display text-base font-bold text-[#23181A] dark:text-[#F2EFEA] tabular-nums">
+                <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">ภาคเรียนที่ 2</p>
+                <p className="font-display text-base font-bold text-[#0F172A] dark:text-[#F1F5F9] tabular-nums">
                   {form.gpaTerm2 || '-'}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-[#23181A] dark:text-[#D1CBC2]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-[#1E293B] dark:text-[#CBD5E1]">
             <div className="space-y-2">
-              <h4 className="font-display font-semibold text-[#7A1629] dark:text-[#F3B9C3]">ข้อมูลส่วนตัวและการติดต่อ</h4>
-              <p>เบอร์โทรศัพท์: <span className="tabular-nums">{form.phone || '-'}</span></p>
+              <h4 className="font-display font-bold text-[#1E3A8A] dark:text-[#93C5FD]">
+                ข้อมูลส่วนตัวและการติดต่อ
+              </h4>
+              <p>
+                เบอร์โทรศัพท์: <span className="tabular-nums">{form.phone || '-'}</span>
+              </p>
               <p>อีเมล: {form.email || '-'}</p>
               <p>Facebook: {form.facebook || '-'}</p>
-              <p>วันเกิด: {form.birthDate || '-'} (อายุ {form.age || '-'} ปี)</p>
-              <p>สัญชาติ/เชื้อชาติ/ศาสนา: {form.nationality} / {form.ethnicity} / {form.religion}</p>
+              <p>
+                วันเกิด: {form.birthDate || '-'} (อายุ {form.age || '-'} ปี)
+              </p>
+              <p>
+                สัญชาติ/เชื้อชาติ/ศาสนา: {form.nationality} / {form.ethnicity} / {form.religion}
+              </p>
               <p>ที่อยู่ตามทะเบียนบ้าน: {form.registeredAddress || '-'}</p>
               <p>ที่อยู่ปัจจุบัน: {form.currentAddress || '-'}</p>
-              <p>ค่าใช้จ่ายที่ได้รับต่อเดือน: <span className="tabular-nums">{form.monthlyAllowance || '-'} บาท</span></p>
+              <p>
+                ค่าใช้จ่ายที่ได้รับต่อเดือน:{' '}
+                <span className="tabular-nums">{form.monthlyAllowance || '-'} บาท</span>
+              </p>
             </div>
 
             <div className="space-y-2">
-              <h4 className="font-display font-semibold text-[#7A1629] dark:text-[#F3B9C3]">ทุนการศึกษา สุขภาพ และครอบครัว</h4>
-              <p>โรคประจำตัว: {form.hasChronicDisease} {form.hasChronicDisease === 'มี' ? `(${form.chronicDiseaseDetail})` : ''}</p>
-              <p>กยศ.: {form.hasStudentLoan} {form.hasStudentLoan === 'กู้' ? `(ปีการศึกษา ${form.studentLoanYear})` : ''}</p>
+              <h4 className="font-display font-bold text-[#1E3A8A] dark:text-[#93C5FD]">
+                ทุนการศึกษา สุขภาพ และครอบครัว
+              </h4>
+              <p>
+                โรคประจำตัว: {form.hasChronicDisease}{' '}
+                {form.hasChronicDisease === 'มี' ? `(${form.chronicDiseaseDetail})` : ''}
+              </p>
+              <p>
+                กยศ.: {form.hasStudentLoan}{' '}
+                {form.hasStudentLoan === 'กู้' ? `(ปีการศึกษา ${form.studentLoanYear})` : ''}
+              </p>
               <div>
                 <p>
                   ทุนการศึกษาที่ได้รับ:{' '}
-                  <span className="font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                  <span className="font-medium text-[#0F172A] dark:text-[#F1F5F9]">
                     {form.hasOtherScholarship}
                   </span>
                 </p>
                 {form.hasOtherScholarship === 'ได้รับทุน' && (
-                  <ul className="mt-1.5 space-y-1 pl-4 list-disc text-xs text-[#4B3F42] dark:text-[#C5BEB3]">
+                  <ul className="mt-1.5 space-y-1 pl-4 list-disc text-xs text-[#334155] dark:text-[#CBD5E1]">
                     {sanitizeReceivedScholarships(
                       form.receivedScholarships,
                       form.otherScholarshipDetail
@@ -592,10 +682,9 @@ export function StudentBasicInfoForm({
                         form.otherScholarshipDetail
                       ).map((item) => (
                         <li key={item.id}>
-                          <span className="font-semibold text-[#7A1629] dark:text-[#F3B9C3]">{item.name}</span>
-                          {item.provider ? (
-                            <span className="text-[#66585B] dark:text-[#A19B91]"> ({item.provider})</span>
-                          ) : null}
+                          <span className="font-semibold text-[#1E3A8A] dark:text-[#93C5FD]">
+                            {item.name}
+                          </span>
                         </li>
                       ))
                     ) : (
@@ -604,20 +693,23 @@ export function StudentBasicInfoForm({
                   </ul>
                 )}
               </div>
-              <p>งานพิเศษ: {form.hasPartTimeJob} {form.hasPartTimeJob === 'ทำ' ? `(${form.partTimeJobDetail})` : ''}</p>
-              <p>บิดา: {form.father.fullName || '-'} · {form.father.occupation || '-'} ({form.father.monthlyIncome || '0'} บ./ด.)</p>
-              <p>มารดา: {form.mother.fullName || '-'} · {form.mother.occupation || '-'} ({form.mother.monthlyIncome || '0'} บ./ด.)</p>
-              <p>สถานภาพครอบครัว: {form.parentsMaritalStatus} · พักอาศัยอยู่กับ: {form.livingWith === 'อื่นๆ' ? form.livingWithOther : form.livingWith}</p>
+              <p>
+                งานพิเศษ: {form.hasPartTimeJob}{' '}
+                {form.hasPartTimeJob === 'ทำ' ? `(${form.partTimeJobDetail})` : ''}
+              </p>
+              <p>
+                บิดา: {form.father.fullName || '-'} · {form.father.occupation || '-'} (
+                {form.father.monthlyIncome || '0'} บ./ด.)
+              </p>
+              <p>
+                มารดา: {form.mother.fullName || '-'} · {form.mother.occupation || '-'} (
+                {form.mother.monthlyIncome || '0'} บ./ด.)
+              </p>
+              <p>
+                สถานภาพครอบครัว: {form.parentsMaritalStatus} · พักอาศัยอยู่กับ:{' '}
+                {form.livingWith === 'อื่นๆ' ? form.livingWithOther : form.livingWith}
+              </p>
             </div>
-          </div>
-
-          <div className="border-t border-[#EAE0CE] dark:border-[#343842] pt-4 space-y-2 text-sm text-[#23181A] dark:text-[#D1CBC2]">
-            <h4 className="font-display font-semibold text-[#7A1629] dark:text-[#F3B9C3]">ความจำเป็นและแผนการใช้ทุน</h4>
-            <p><span className="font-medium text-[#23181A] dark:text-[#F2EFEA]">ความจำเป็น:</span> {form.necessityReason || '-'}</p>
-            <p><span className="font-medium text-[#23181A] dark:text-[#F2EFEA]">แผนการใช้เงินทุน:</span> {form.spendingPlan || '-'}</p>
-            <p className="text-xs text-[#66585B] dark:text-[#A19B91] tabular-nums">
-              รูปบ้านที่แนบ: {form.housePhotos.length} รูป
-            </p>
           </div>
         </section>
       )}
@@ -632,8 +724,8 @@ export function StudentBasicInfoForm({
           className="space-y-6"
         >
           {/* Photo Upload */}
-          <section className="rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-4">
-            <h3 className="font-display text-base font-bold text-[#7A1629] dark:text-[#F3B9C3]">
+          <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-4 surface-card">
+            <h3 className="font-display text-base font-bold text-[#1E3A8A] dark:text-[#93C5FD]">
               รูปถ่ายประจำตัวนักศึกษา (1.5 นิ้ว)
             </h3>
             <FileUploadField
@@ -656,15 +748,15 @@ export function StudentBasicInfoForm({
           </section>
 
           {/* Part 1: Education Info */}
-          <section className="rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
-              <h3 className="font-display text-base font-bold text-[#7A1629] dark:text-[#F3B9C3]">
-                ส่วนที่ 1 ข้อมูลการศึกษา
+          <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-5 surface-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2ECF7] dark:border-[#1E293B] pb-3">
+              <h3 className="font-display text-base font-bold text-[#1E3A8A] dark:text-[#93C5FD]">
+                1. ข้อมูลการศึกษา
               </h3>
               <button
                 type="button"
                 onClick={() => setShowGpaModal(true)}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#C6922C] dark:border-[#E8C97A]/50 bg-[#FDF8EC] dark:bg-[#2B2518] px-4 py-2 text-xs font-semibold text-[#7A1629] dark:text-[#F8E7B8] hover:bg-[#F7EBCB] dark:hover:bg-[#38301E]"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#BFDBFE] dark:border-[#1E40AF] bg-[#EFF6FF] dark:bg-[#1E293B] px-4 py-2 text-xs font-semibold text-[#1E3A8A] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#334155] transition-colors"
               >
                 <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>เปิดหน้าต่างกรอกเกรดเฉลี่ย (GPAX / ภาคเรียน) *</span>
@@ -673,7 +765,10 @@ export function StudentBasicInfoForm({
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label htmlFor="bi-year" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                <label
+                  htmlFor="bi-year"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
                   ปีการศึกษา (พ.ศ.) *
                 </label>
                 <select
@@ -682,7 +777,7 @@ export function StudentBasicInfoForm({
                   onChange={(e) =>
                     setForm({ ...form, academicYear: e.target.value as BasicInfoData['academicYear'] })
                   }
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 >
                   {ACADEMIC_YEARS.map((y) => (
                     <option key={y} value={y}>
@@ -693,7 +788,10 @@ export function StudentBasicInfoForm({
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="bi-level" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                <label
+                  htmlFor="bi-level"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
                   ชั้นปี *
                 </label>
                 <select
@@ -702,7 +800,7 @@ export function StudentBasicInfoForm({
                   onChange={(e) =>
                     setForm({ ...form, yearLevel: e.target.value as BasicInfoData['yearLevel'] })
                   }
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 >
                   {YEAR_LEVELS.map((lvl) => (
                     <option key={lvl} value={lvl}>
@@ -713,7 +811,10 @@ export function StudentBasicInfoForm({
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="bi-stuid" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                <label
+                  htmlFor="bi-stuid"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
                   รหัสนักศึกษา *
                 </label>
                 <input
@@ -722,12 +823,15 @@ export function StudentBasicInfoForm({
                   required
                   value={form.studentId}
                   onChange={(e) => setForm({ ...form, studentId: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+                  className={`${INPUT_CLASS} tabular-nums`}
                 />
               </div>
 
               <div className="md:col-span-2 space-y-1">
-                <label htmlFor="bi-name" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                <label
+                  htmlFor="bi-name"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
                   ชื่อ-นามสกุล *
                 </label>
                 <input
@@ -736,12 +840,15 @@ export function StudentBasicInfoForm({
                   required
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="bi-cohort" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                <label
+                  htmlFor="bi-cohort"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
                   รุ่น/รหัสเข้าศึกษา
                 </label>
                 <input
@@ -750,12 +857,15 @@ export function StudentBasicInfoForm({
                   value={form.cohort}
                   onChange={(e) => setForm({ ...form, cohort: e.target.value })}
                   placeholder="เช่น 67"
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="bi-phone" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                <label
+                  htmlFor="bi-phone"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
                   เบอร์โทรศัพท์ *
                 </label>
                 <input
@@ -764,20 +874,26 @@ export function StudentBasicInfoForm({
                   required
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+                  className={`${INPUT_CLASS} tabular-nums`}
                 />
               </div>
 
-              <div className="md:col-span-2 flex items-center justify-between gap-4 rounded-xl border border-[#EAE0CE] dark:border-[#343842] bg-[#FAF6EE] dark:bg-[#1B1D23] px-4 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA]">
+              <div className="md:col-span-2 flex items-center justify-between gap-4 rounded-xl border border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC] dark:bg-[#0F172A] px-4 py-2.5 text-sm text-[#0F172A] dark:text-[#F1F5F9]">
                 <div className="flex flex-wrap gap-6 tabular-nums">
-                  <span>GPAX: <strong>{form.gpax || 'ยังไม่กรอก'}</strong></span>
-                  <span>ภาคเรียนที่ 1: <strong>{form.gpaTerm1 || 'ยังไม่กรอก'}</strong></span>
-                  <span>ภาคเรียนที่ 2: <strong>{form.gpaTerm2 || 'ยังไม่กรอก'}</strong></span>
+                  <span>
+                    GPAX: <strong>{form.gpax || 'ยังไม่กรอก'}</strong>
+                  </span>
+                  <span>
+                    ภาคเรียนที่ 1: <strong>{form.gpaTerm1 || 'ยังไม่กรอก'}</strong>
+                  </span>
+                  <span>
+                    ภาคเรียนที่ 2: <strong>{form.gpaTerm2 || 'ยังไม่กรอก'}</strong>
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowGpaModal(true)}
-                  className="text-xs font-semibold text-[#7A1629] dark:text-[#E8C97A] hover:underline whitespace-nowrap"
+                  className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
                 >
                   แก้ไขเกรด
                 </button>
@@ -785,116 +901,137 @@ export function StudentBasicInfoForm({
             </div>
           </section>
 
-          {/* Part 2: Personal Info */}
-          <section className="rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-5">
-            <h3 className="font-display text-base font-bold text-[#7A1629] dark:text-[#F3B9C3] border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
-              ส่วนที่ 2 ข้อมูลส่วนตัว
+          {/* Part 2: Personal Info & 11-item Scholarship Checklist */}
+          <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-5 surface-card">
+            <h3 className="font-display text-base font-bold text-[#1E3A8A] dark:text-[#93C5FD] border-b border-[#E2ECF7] dark:border-[#1E293B] pb-3">
+              2. ข้อมูลส่วนตัวและทุนการศึกษาที่ได้รับ
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">วันเดือนปีเกิด *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  วันเดือนปีเกิด *
+                </label>
                 <input
                   type="date"
                   value={form.birthDate}
                   onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">อายุ *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  อายุ *
+                </label>
                 <input
                   type="text"
                   value={form.age}
                   onChange={(e) => setForm({ ...form, age: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+                  className={`${INPUT_CLASS} tabular-nums`}
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">สัญชาติ *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  สัญชาติ *
+                </label>
                 <input
                   type="text"
                   value={form.nationality}
                   onChange={(e) => setForm({ ...form, nationality: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">เชื้อชาติ *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  เชื้อชาติ *
+                </label>
                 <input
                   type="text"
                   value={form.ethnicity}
                   onChange={(e) => setForm({ ...form, ethnicity: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">ศาสนา *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  ศาสนา *
+                </label>
                 <input
                   type="text"
                   value={form.religion}
                   onChange={(e) => setForm({ ...form, religion: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">Email *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  Email *
+                </label>
                 <input
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">Facebook *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  Facebook *
+                </label>
                 <input
                   type="text"
                   value={form.facebook}
                   onChange={(e) => setForm({ ...form, facebook: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">จำนวนเงินที่ได้รับต่อเดือน (บาท)</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  จำนวนเงินที่ได้รับต่อเดือน (บาท)
+                </label>
                 <input
                   type="text"
                   value={form.monthlyAllowance}
                   onChange={(e) => setForm({ ...form, monthlyAllowance: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+                  className={`${INPUT_CLASS} tabular-nums`}
                 />
               </div>
               <div className="md:col-span-3 space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">ที่อยู่ตามทะเบียนบ้าน *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  ที่อยู่ตามทะเบียนบ้าน *
+                </label>
                 <textarea
                   rows={2}
                   value={form.registeredAddress}
                   onChange={(e) => setForm({ ...form, registeredAddress: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="md:col-span-3 space-y-1">
-                <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">ที่อยู่ปัจจุบัน *</label>
+                <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
+                  ที่อยู่ปัจจุบัน *
+                </label>
                 <textarea
                   rows={2}
                   value={form.currentAddress}
                   onChange={(e) => setForm({ ...form, currentAddress: e.target.value })}
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
 
-            {/* Conditional fields */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#EAE0CE] dark:border-[#343842] text-[#23181A] dark:text-[#F2EFEA]">
+            {/* Conditional fields + 11-item Scholarship Checkbox Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[#E2ECF7] dark:border-[#1E293B] text-[#0F172A] dark:text-[#F1F5F9]">
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA]">มีโรคประจำตัวหรือไม่</span>
+                <span className="block text-xs font-semibold">มีโรคประจำตัวหรือไม่</span>
                 <div className="flex gap-4 text-sm">
                   {(['ไม่มี', 'มี'] as const).map((opt) => (
-                    <label key={opt} className="inline-flex items-center gap-1.5">
+                    <label key={opt} className="inline-flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="radio"
                         checked={form.hasChronicDisease === opt}
                         onChange={() => setForm({ ...form, hasChronicDisease: opt })}
+                        className="accent-[#2563EB]"
                       />
                       <span>{opt}</span>
                     </label>
@@ -906,20 +1043,21 @@ export function StudentBasicInfoForm({
                     value={form.chronicDiseaseDetail}
                     onChange={(e) => setForm({ ...form, chronicDiseaseDetail: e.target.value })}
                     placeholder="ระบุรายละเอียดโรคประจำตัว"
-                    className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                   />
                 )}
               </div>
 
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA]">กู้ยืมเงิน กยศ. หรือไม่</span>
+                <span className="block text-xs font-semibold">กู้ยืมเงิน กยศ. หรือไม่</span>
                 <div className="flex gap-4 text-sm">
                   {(['กู้', 'ไม่กู้'] as const).map((opt) => (
-                    <label key={opt} className="inline-flex items-center gap-1.5">
+                    <label key={opt} className="inline-flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="radio"
                         checked={form.hasStudentLoan === opt}
                         onChange={() => setForm({ ...form, hasStudentLoan: opt })}
+                        className="accent-[#2563EB]"
                       />
                       <span>{opt}</span>
                     </label>
@@ -931,20 +1069,21 @@ export function StudentBasicInfoForm({
                     value={form.studentLoanYear}
                     onChange={(e) => setForm({ ...form, studentLoanYear: e.target.value })}
                     placeholder="ระบุปีการศึกษาที่กู้ เช่น 2569"
-                    className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                   />
                 )}
               </div>
 
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA]">ทำงานพิเศษหรือไม่</span>
+                <span className="block text-xs font-semibold">ทำงานพิเศษหรือไม่</span>
                 <div className="flex gap-4 text-sm">
                   {(['ทำ', 'ไม่ทำ'] as const).map((opt) => (
-                    <label key={opt} className="inline-flex items-center gap-1.5">
+                    <label key={opt} className="inline-flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="radio"
                         checked={form.hasPartTimeJob === opt}
                         onChange={() => setForm({ ...form, hasPartTimeJob: opt })}
+                        className="accent-[#2563EB]"
                       />
                       <span>{opt}</span>
                     </label>
@@ -956,130 +1095,95 @@ export function StudentBasicInfoForm({
                     value={form.partTimeJobDetail}
                     onChange={(e) => setForm({ ...form, partTimeJobDetail: e.target.value })}
                     placeholder="ระบุรายละเอียดงานพิเศษ"
-                    className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
+                    className={INPUT_CLASS}
                   />
                 )}
               </div>
 
-              <div className="md:col-span-2 space-y-3 rounded-xl border border-[#EAE0CE] dark:border-[#343842] bg-[#FAF6EE]/60 dark:bg-[#1B1D23] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* 11-item Scholarship Checkbox Grid */}
+              <div className="md:col-span-2 space-y-3 rounded-xl border border-[#BFDBFE] dark:border-[#1E3A8A] bg-[#F4F8FC]/90 dark:bg-[#0F172A]/80 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="block text-xs font-semibold text-[#7A1629] dark:text-[#F3B9C3]">
-                      ทุนการศึกษาที่ได้รับ (สามารถเพิ่มได้หลายทุน ไม่จำกัดจำนวน)
+                    <span className="block text-sm font-bold text-[#1E3A8A] dark:text-[#93C5FD]">
+                      ทุนการศึกษาที่ได้รับ (คลิกเลือกได้มากกว่า 1 ทุน · หากไม่ได้รับไม่ต้องเลือก)
                     </span>
-                    <p className="text-[11px] text-[#66585B] dark:text-[#A19B91] mt-0.5">
-                      พิมพ์ชื่อทุนการศึกษาได้เองอย่างอิสระ รองรับทุนจากหลายหน่วยงาน · เมื่อกด &quot;บันทึกข้อมูลพื้นฐาน&quot; ข้อมูลจะสรุปบนหน้า Dashboard โดยอัตโนมัติ
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                      ข้อมูลที่เลือกจะถูกนำไปสรุปยอดผู้ได้รับทุนแต่ละประเภทบนหน้า Dashboard อัตโนมัติ
                     </p>
                   </div>
-                  <div className="flex gap-4 text-sm">
-                    {(['ได้รับทุน', 'ไม่ได้รับทุน'] as const).map((opt) => (
-                      <label key={opt} className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="hasOtherScholarship"
-                          checked={form.hasOtherScholarship === opt}
-                          onChange={() =>
-                            setForm((prev) => ({
-                              ...prev,
-                              hasOtherScholarship: opt,
-                              receivedScholarships:
-                                opt === 'ได้รับทุน' &&
-                                (!prev.receivedScholarships || prev.receivedScholarships.length === 0)
-                                  ? [createEmptyScholarshipItem()]
-                                  : prev.receivedScholarships,
-                            }))
-                          }
-                        />
-                        <span>{opt}</span>
-                      </label>
-                    ))}
-                  </div>
+                  <span className="rounded-lg border border-[#BFDBFE] bg-white dark:border-[#1E40AF] dark:bg-[#1E293B] px-3 py-1 text-xs font-semibold text-[#1E3A8A] dark:text-[#93C5FD] tabular-nums">
+                    {totalSelectedScholarships > 0
+                      ? `เลือกแล้ว ${totalSelectedScholarships} รายการ`
+                      : 'ไม่ได้รับทุน'}
+                  </span>
                 </div>
 
-                {form.hasOtherScholarship === 'ได้รับทุน' && (
-                  <div className="space-y-3 pt-1">
-                    {(form.receivedScholarships || []).length === 0 && (
-                      <p className="rounded-lg border border-dashed border-[#DFD1BA] dark:border-[#434856] bg-white dark:bg-[#22242B] px-3 py-2 text-xs text-[#66585B] dark:text-[#A19B91]">
-                        ยังไม่มีรายการทุนการศึกษา กดปุ่ม &quot;เพิ่มทุนการศึกษา&quot; ด้านล่างเพื่อระบุชื่อทุนที่ได้รับ
-                      </p>
-                    )}
-                    {(form.receivedScholarships || []).map((item, idx) => (
-                      <div
-                        key={item.id}
-                        className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end rounded-xl border border-[#DFD1BA] dark:border-[#343842] bg-white dark:bg-[#22242B] p-3"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  {SCHOLARSHIP_PRESET_OPTIONS.map((option, idx) => {
+                    const checked = selectedPresets.includes(option);
+                    return (
+                      <label
+                        key={option}
+                        className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition-colors ${
+                          checked
+                            ? 'border-[#2563EB] bg-[#EFF6FF] dark:border-[#38BDF8] dark:bg-[#1E293B]'
+                            : 'border-[#DCE6F2] bg-white hover:border-[#93C5FD] dark:border-[#334155] dark:bg-[#111827] dark:hover:border-[#475569]'
+                        }`}
                       >
-                        <div className="md:col-span-6 space-y-1">
-                          <label
-                            htmlFor={`scholarship-name-${idx}`}
-                            className="block text-[11px] font-medium text-[#23181A] dark:text-[#F2EFEA]"
-                          >
-                            ชื่อทุนการศึกษา รายการที่ {idx + 1} *
-                          </label>
-                          <input
-                            id={`scholarship-name-${idx}`}
-                            type="text"
-                            value={item.name}
-                            onChange={(e) =>
-                              handleUpdateScholarship(idx, { name: e.target.value })
-                            }
-                            placeholder="พิมพ์ชื่อทุนอย่างอิสระ เช่น ทุน CYF, ทุนผู้ช่วยศาสตราจารย์ ดร. กิตติกร"
-                            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
-                          />
-                        </div>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleTogglePreset(option)}
+                          className="mt-0.5 h-4 w-4 rounded border-[#CBD5E1] accent-[#2563EB] shrink-0"
+                        />
+                        <span className="text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9] leading-snug">
+                          ({idx + 1}) {option}
+                        </span>
+                      </label>
+                    );
+                  })}
 
-                        <div className="md:col-span-4 space-y-1">
-                          <label
-                            htmlFor={`scholarship-provider-${idx}`}
-                            className="block text-[11px] font-medium text-[#23181A] dark:text-[#F2EFEA]"
-                          >
-                            หน่วยงาน / แหล่งทุน (ไม่บังคับ)
-                          </label>
-                          <input
-                            id={`scholarship-provider-${idx}`}
-                            type="text"
-                            value={item.provider || ''}
-                            onChange={(e) =>
-                              handleUpdateScholarship(idx, { provider: e.target.value })
-                            }
-                            placeholder="เช่น มูลนิธิ, มหาวิทยาลัย, คณะ"
-                            className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
-                          />
-                        </div>
-
-                        <div className="md:col-span-2 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveScholarship(idx)}
-                            aria-label={`ลบทุนการศึกษา รายการที่ ${idx + 1}${item.name ? ` (${item.name})` : ''}`}
-                            className="w-full md:w-auto inline-flex items-center justify-center gap-1 rounded-lg border border-[#FCA5A5] dark:border-red-900/70 bg-[#FEF2F2] dark:bg-red-950/40 px-3 py-2 text-xs font-medium text-[#991B1B] dark:text-red-300 hover:bg-[#FEE2E2] dark:hover:bg-red-950/70 transition-colors"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>ลบ</span>
-                          </button>
-                        </div>
+                  {/* 11th Option: อื่นๆ โปรดระบุ */}
+                  <div
+                    className={`sm:col-span-2 rounded-xl border p-3 transition-colors ${
+                      hasOtherScholarshipOption
+                        ? 'border-[#2563EB] bg-[#EFF6FF] dark:border-[#38BDF8] dark:bg-[#1E293B]'
+                        : 'border-[#DCE6F2] bg-white dark:border-[#334155] dark:bg-[#111827]'
+                    }`}
+                  >
+                    <label className="flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={hasOtherScholarshipOption}
+                        onChange={handleToggleOtherOption}
+                        className="h-4 w-4 rounded border-[#CBD5E1] accent-[#2563EB] shrink-0"
+                      />
+                      <span className="text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9]">
+                        (11) อื่นๆ โปรดระบุ
+                      </span>
+                    </label>
+                    {hasOtherScholarshipOption && (
+                      <div className="mt-2.5 pl-6">
+                        <input
+                          type="text"
+                          value={otherScholarshipText}
+                          onChange={(e) => handleOtherTextChange(e.target.value)}
+                          placeholder="พิมพ์ชื่อทุนการศึกษาที่ได้รับเพิ่มเติม เช่น ทุนชมรมศิษย์เก่า (คั่นหลายทุนด้วยเครื่องหมาย ,)"
+                          aria-label="ระบุชื่อทุนการศึกษาอื่นๆ"
+                          className={CARD_INPUT_CLASS}
+                        />
                       </div>
-                    ))}
-
-                    <div>
-                      <button
-                        type="button"
-                        onClick={handleAddScholarship}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#C6922C] dark:border-[#E8C97A]/50 bg-[#FDF8EC] dark:bg-[#2B2518] px-4 py-2 text-xs font-semibold text-[#7A1629] dark:text-[#F8E7B8] hover:bg-[#F7EBCB] dark:hover:bg-[#38301E] transition-colors"
-                      >
-                        <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>เพิ่มทุนการศึกษา</span>
-                      </button>
-                    </div>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
             </div>
           </section>
 
           {/* Part 3: Family */}
-          <section className="rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-5">
-            <h3 className="font-display text-base font-bold text-[#7A1629] dark:text-[#F3B9C3] border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
-              ส่วนที่ 3 ข้อมูลบิดา มารดา ผู้ปกครอง และที่อยู่อาศัย
+          <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-5 surface-card">
+            <h3 className="font-display text-base font-bold text-[#1E3A8A] dark:text-[#93C5FD] border-b border-[#E2ECF7] dark:border-[#1E293B] pb-3">
+              3. ข้อมูลบิดา มารดา ผู้ปกครอง และที่อยู่อาศัย
             </h3>
 
             <ParentFieldsGroup
@@ -1094,9 +1198,9 @@ export function StudentBasicInfoForm({
               onChange={(mother) => setForm({ ...form, mother })}
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border border-[#EAE0CE] dark:border-[#343842] bg-[#FAF6EE]/40 dark:bg-[#1B1D23] p-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC]/60 dark:bg-[#0F172A]/60 p-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA]">
+                <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                   3.3 สถานภาพสมรสของบิดามารดา
                 </label>
                 <select
@@ -1107,7 +1211,7 @@ export function StudentBasicInfoForm({
                       parentsMaritalStatus: e.target.value as BasicInfoData['parentsMaritalStatus'],
                     })
                   }
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={CARD_INPUT_CLASS}
                 >
                   <option value="อยู่ด้วยกัน">อยู่ด้วยกัน</option>
                   <option value="แยกกันอยู่">แยกกันอยู่</option>
@@ -1124,13 +1228,13 @@ export function StudentBasicInfoForm({
                       setForm({ ...form, parentsMaritalStatusOther: e.target.value })
                     }
                     placeholder="โปรดระบุสถานภาพสมรส"
-                    className="mt-2 w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
+                    className={`mt-2 ${CARD_INPUT_CLASS}`}
                   />
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA]">
+                <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                   3.5 ลักษณะที่อยู่อาศัย (พักอาศัยอยู่กับใคร)
                 </label>
                 <select
@@ -1141,7 +1245,7 @@ export function StudentBasicInfoForm({
                       livingWith: e.target.value as BasicInfoData['livingWith'],
                     })
                   }
-                  className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
+                  className={CARD_INPUT_CLASS}
                 >
                   <option value="อยู่ร่วมกับบิดาและมารดา">อยู่ร่วมกับบิดาและมารดา</option>
                   <option value="พ่อ">พ่อ</option>
@@ -1155,7 +1259,7 @@ export function StudentBasicInfoForm({
                     value={form.livingWithOther}
                     onChange={(e) => setForm({ ...form, livingWithOther: e.target.value })}
                     placeholder="โปรดระบุผู้ที่พักอาศัยอยู่ด้วย"
-                    className="mt-2 w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3 py-2 text-sm"
+                    className={`mt-2 ${CARD_INPUT_CLASS}`}
                   />
                 )}
               </div>
@@ -1182,76 +1286,16 @@ export function StudentBasicInfoForm({
             />
 
             <div className="max-w-xs space-y-1">
-              <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+              <label className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
                 จำนวนสมาชิกในครอบครัว (ไม่รวมนักศึกษา)
               </label>
               <input
                 type="text"
                 value={form.familyMemberCount}
                 onChange={(e) => setForm({ ...form, familyMemberCount: e.target.value })}
-                className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm tabular-nums"
+                className={`${INPUT_CLASS} tabular-nums`}
               />
             </div>
-          </section>
-
-          {/* Part 4: Necessity */}
-          <section className="rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-4">
-            <h3 className="font-display text-base font-bold text-[#7A1629] dark:text-[#F3B9C3] border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
-              ส่วนที่ 4 ความจำเป็นในการขอรับทุนการศึกษา
-            </h3>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                1. อธิบายความจำเป็นในการขอรับทุนการศึกษา
-              </label>
-              <textarea
-                rows={3}
-                value={form.necessityReason}
-                onChange={(e) => setForm({ ...form, necessityReason: e.target.value })}
-                className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                2. แผนการใช้เงินทุนการศึกษา
-              </label>
-              <textarea
-                rows={3}
-                value={form.spendingPlan}
-                onChange={(e) => setForm({ ...form, spendingPlan: e.target.value })}
-                className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] px-3 py-2 text-sm"
-              />
-            </div>
-          </section>
-
-          {/* Part 5: Documents */}
-          <section className="rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-5">
-            <div className="border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
-              <h3 className="font-display text-base font-bold text-[#7A1629] dark:text-[#F3B9C3]">
-                ส่วนที่ 5 เอกสารประกอบการขอรับทุน
-              </h3>
-              <p className="text-xs text-[#66585B] dark:text-[#A19B91] mt-1">
-                ขนาดไฟล์ไม่เกิน 3 MB ต่อไฟล์ รองรับ PDF, JPG, PNG และ WEBP (อัปโหลดได้ไม่จำกัดจำนวนไฟล์) หากยังไม่มีภาพถ่าย
-                สามารถบันทึกฉบับร่างไว้ก่อนและแนบภายหลังได้
-              </p>
-            </div>
-
-            <FileUploadField
-              label="แนบรูปบ้าน อย่างน้อย 2 รูป (เห็นรูปภายในบริเวณบ้าน และ นอกบ้าน พร้อมผู้ปกครองทุกรูป)"
-              helperText="รองรับไฟล์ภาพ JPG, PNG, WEBP หรือ PDF สูงสุด 3 MB ต่อไฟล์"
-              files={form.housePhotos}
-              onChange={(housePhotos) => {
-                const next = { ...form, housePhotos };
-                setForm(next);
-                void api
-                  .saveBasicInfo(next)
-                  .then((res) => onUpdated(res.basicInfo))
-                  .catch(() => {});
-              }}
-              maxSizeMB={3}
-              allowPdf={true}
-              minCount={2}
-              studentId={form.studentId || basicInfo.studentId}
-            />
           </section>
 
           <div className="flex flex-wrap items-center justify-end gap-3">
@@ -1259,14 +1303,14 @@ export function StudentBasicInfoForm({
               type="button"
               disabled={saving}
               onClick={() => handleSave(true)}
-              className="rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#22242B] px-5 py-2.5 text-sm font-medium text-[#23181A] dark:text-[#F2EFEA] hover:bg-[#FAF6EE] dark:hover:bg-[#2B2F3A]"
+              className="rounded-xl border border-[#DCE6F2] dark:border-[#334155] bg-white dark:bg-[#1E293B] px-5 py-2.5 text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F4F8FC] dark:hover:bg-[#334155] transition-colors"
             >
               บันทึกฉบับร่าง
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[#7A1629] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#5B0F1D]"
+              className="rounded-xl bg-[#1E3A8A] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] transition-colors"
             >
               {saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูลพื้นฐาน'}
             </button>
@@ -1289,7 +1333,7 @@ export function StudentBasicInfoForm({
             onClick={(e) => {
               if (e.target === e.currentTarget) setShowGpaModal(false);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-[2px] p-4"
           >
             <motion.div
               initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
@@ -1300,17 +1344,20 @@ export function StudentBasicInfoForm({
                 ease: [0.16, 1, 0.3, 1],
               }}
               style={{ willChange: 'transform, opacity' }}
-              className="w-full max-w-md rounded-2xl border border-[#D8C6A6] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-5 shadow-xl"
+              className="w-full max-w-md rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-5 shadow-xl"
             >
-              <div className="flex items-center justify-between border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
-                <h3 id="gpa-modal-title" className="font-display text-lg font-bold text-[#7A1629] dark:text-[#F3B9C3]">
+              <div className="flex items-center justify-between border-b border-[#E2ECF7] dark:border-[#1E293B] pb-3">
+                <h3
+                  id="gpa-modal-title"
+                  className="font-display text-lg font-bold text-[#1E3A8A] dark:text-[#93C5FD]"
+                >
                   หน้าต่างบันทึกเกรดเฉลี่ย
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowGpaModal(false)}
                   aria-label="ปิดหน้าต่างเกรดเฉลี่ย"
-                  className="rounded-lg p-1 text-[#66585B] dark:text-[#A19B91] hover:bg-[#FAF6EE] dark:hover:bg-[#2B2F3A]"
+                  className="rounded-lg p-1 text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F4F8FC] dark:hover:bg-[#1E293B]"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1318,7 +1365,10 @@ export function StudentBasicInfoForm({
 
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <label htmlFor="gpa-gpax" className="block text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                  <label
+                    htmlFor="gpa-gpax"
+                    className="block text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9]"
+                  >
                     เกรดเฉลี่ยสะสม (GPAX) *
                   </label>
                   <input
@@ -1327,12 +1377,15 @@ export function StudentBasicInfoForm({
                     value={form.gpax}
                     onChange={(e) => setForm({ ...form, gpax: e.target.value })}
                     placeholder="เช่น 3.55"
-                    className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3.5 py-2 text-sm tabular-nums"
+                    className={`${INPUT_CLASS} tabular-nums`}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="gpa-t1" className="block text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                  <label
+                    htmlFor="gpa-t1"
+                    className="block text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9]"
+                  >
                     เกรดเฉลี่ยภาคเรียนที่ 1 ที่ผ่านมา *
                   </label>
                   <input
@@ -1341,12 +1394,15 @@ export function StudentBasicInfoForm({
                     value={form.gpaTerm1}
                     onChange={(e) => setForm({ ...form, gpaTerm1: e.target.value })}
                     placeholder="เช่น 3.50"
-                    className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3.5 py-2 text-sm tabular-nums"
+                    className={`${INPUT_CLASS} tabular-nums`}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="gpa-t2" className="block text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                  <label
+                    htmlFor="gpa-t2"
+                    className="block text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9]"
+                  >
                     เกรดเฉลี่ยภาคเรียนที่ 2 ที่ผ่านมา *
                   </label>
                   <input
@@ -1355,7 +1411,7 @@ export function StudentBasicInfoForm({
                     value={form.gpaTerm2}
                     onChange={(e) => setForm({ ...form, gpaTerm2: e.target.value })}
                     placeholder="เช่น 3.60"
-                    className="w-full rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] px-3.5 py-2 text-sm tabular-nums"
+                    className={`${INPUT_CLASS} tabular-nums`}
                   />
                 </div>
               </div>
@@ -1364,7 +1420,7 @@ export function StudentBasicInfoForm({
                 <button
                   type="button"
                   onClick={() => setShowGpaModal(false)}
-                  className="rounded-lg bg-[#7A1629] px-5 py-2 text-sm font-medium text-white hover:bg-[#5B0F1D]"
+                  className="rounded-xl bg-[#1E3A8A] px-5 py-2 text-sm font-medium text-white hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6]"
                 >
                   ตกลงและบันทึกค่าเกรด
                 </button>

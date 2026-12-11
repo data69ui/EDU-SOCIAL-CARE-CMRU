@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, FileText, HardDrive } from 'lucide-react';
+import { useImageLightbox } from '../contexts/ImageLightboxContext';
 import { buildDriveImagePreviewUrl } from '../services/googleSheetsDb';
 import type { UploadedFileMeta } from '../types/scholarship';
 
@@ -8,11 +9,19 @@ interface DriveImageProps {
   driveFileId?: string;
   alt: string;
   className?: string;
+  zoomable?: boolean;
 }
 
-export function DriveImage({ src, driveFileId, alt, className = '' }: DriveImageProps) {
+export function DriveImage({
+  src,
+  driveFileId,
+  alt,
+  className = '',
+  zoomable = true,
+}: DriveImageProps) {
   const [imgSrc, setImgSrc] = useState<string>(() => buildDriveImagePreviewUrl(src, driveFileId));
   const [failed, setFailed] = useState(false);
+  const { openImage } = useImageLightbox();
 
   useEffect(() => {
     setFailed(false);
@@ -23,7 +32,7 @@ export function DriveImage({ src, driveFileId, alt, className = '' }: DriveImage
     return (
       <div
         title={`${alt} (จัดเก็บบน Google Drive)`}
-        className={`flex items-center justify-center bg-[#F4ECDD] dark:bg-[#2B2518] text-[#7A1629] dark:text-[#E8C97A] ${className}`}
+        className={`flex items-center justify-center bg-sky-50 dark:bg-slate-800 text-blue-700 dark:text-sky-300 ${className}`}
       >
         <HardDrive className="h-5 w-5" aria-hidden="true" />
       </div>
@@ -35,6 +44,20 @@ export function DriveImage({ src, driveFileId, alt, className = '' }: DriveImage
       src={imgSrc}
       alt={alt}
       referrerPolicy="no-referrer"
+      title={zoomable ? `คลิกเพื่อขยายรูป: ${alt}` : alt}
+      onClick={
+        zoomable
+          ? (e) => {
+              e.stopPropagation();
+              openImage({
+                src: imgSrc,
+                originalUrl: src,
+                alt,
+                driveFileId,
+              });
+            }
+          : undefined
+      }
       onError={() => {
         if (src && imgSrc !== src) {
           setImgSrc(src);
@@ -42,7 +65,7 @@ export function DriveImage({ src, driveFileId, alt, className = '' }: DriveImage
           setFailed(true);
         }
       }}
-      className={className}
+      className={`${zoomable ? 'cursor-zoom-in transition-transform duration-150 hover:scale-[1.02]' : ''} ${className}`}
     />
   );
 }
@@ -62,13 +85,13 @@ export function DriveFileLink({ file, className = '' }: DriveFileLinkProps) {
       rel="noreferrer"
       className={
         className ||
-        'inline-flex items-center gap-1 text-xs font-medium text-[#7A1629] dark:text-[#E8C97A] hover:underline'
+        'inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-sky-300 hover:underline'
       }
     >
       <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span className="truncate">{file.name}</span>
       {file.storageProvider === 'google_drive' && (
-        <ExternalLink className="h-3 w-3 shrink-0 text-[#66585B] dark:text-[#A19B91]" aria-hidden="true" />
+        <ExternalLink className="h-3 w-3 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
       )}
     </a>
   );

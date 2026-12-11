@@ -226,24 +226,24 @@ export function GoogleWorkspacePanel({
   return (
     <div className="no-print space-y-6">
       {/* Header */}
-      <section className="rounded-2xl border border-[#DFD1BA] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-4 surface-card">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EAE0CE] dark:border-[#343842] pb-4">
+      <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-4 surface-card">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DCE6F2] dark:border-[#1E293B] pb-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#166534]/10 dark:bg-emerald-950/60 text-[#166534] dark:text-[#4ADE80]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] dark:bg-[#172554] text-[#1E3A8A] dark:text-[#60A5FA]">
               <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-[#7A1629] dark:text-[#F4D98A]">
+              <h2 className="font-display text-lg font-bold text-[#1E3A8A] dark:text-[#93C5FD]">
                 ศูนย์จัดการฐานข้อมูล Google Sheets &amp; Google Drive
               </h2>
-              <p className="text-xs text-[#66585B] dark:text-[#A19B91] mt-0.5">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
                 เชื่อมต่อฐานข้อมูลและไฟล์แนบทั้งหมดเข้ากับ Google Sheets และ Google Drive แบบเรียลไทม์ ไม่จำกัดจำนวนรายการ
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#86EFAC] dark:border-[#166534] bg-[#F0FDF4] dark:bg-[#143322] px-3 py-1.5 text-xs font-semibold text-[#166534] dark:text-[#86EFAC]">
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#86EFAC] dark:border-[#065F46] bg-[#ECFDF5] dark:bg-[#064E3B]/50 px-3 py-1.5 text-xs font-semibold text-[#047857] dark:text-[#6EE7B7]">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>เชื่อมต่อ Google Sheets &amp; Drive API พร้อมใช้งาน</span>
             </span>
@@ -262,10 +262,10 @@ export function GoogleWorkspacePanel({
           ].map((item) => (
             <div
               key={item.label}
-              className="rounded-xl border border-[#EAE0CE] dark:border-[#343842] bg-[#FAF6EE] dark:bg-[#1A1C21] px-3.5 py-2.5"
+              className="rounded-xl border border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC] dark:bg-[#0F172A] px-3.5 py-2.5"
             >
-              <p className="text-[11px] text-[#66585B] dark:text-[#A19B91]">{item.label}</p>
-              <p className="font-display text-xl font-bold text-[#7A1629] dark:text-[#F4D98A] tabular-nums">
+              <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">{item.label}</p>
+              <p className="font-display text-xl font-bold text-[#1E3A8A] dark:text-[#60A5FA] tabular-nums">
                 {item.count}
               </p>
             </div>
@@ -273,7 +273,7 @@ export function GoogleWorkspacePanel({
         </div>
 
         {config.lastSyncedAt && (
-          <p className="text-xs text-[#66585B] dark:text-[#A19B91]">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
             ซิงก์ข้อมูลล่าสุด: {new Date(config.lastSyncedAt).toLocaleString('th-TH')} โดย{' '}
             {config.lastSyncedBy || currentUserName}
           </p>
@@ -284,7 +284,7 @@ export function GoogleWorkspacePanel({
             type="button"
             disabled={busy}
             onClick={handleReloadFromSheets}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#7A1629] dark:border-[#C6922C] bg-white dark:bg-[#1A1C21] px-4 py-2 text-xs font-semibold text-[#7A1629] dark:text-[#F4D98A] hover:bg-[#FAF6EE] dark:hover:bg-[#2B2F3A] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#1D4ED8]/60 bg-white dark:bg-[#0F172A] px-4 py-2 text-xs font-semibold text-[#1E3A8A] dark:text-[#93C5FD] hover:bg-[#EFF6FF] dark:hover:bg-[#1E293B] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>โหลดข้อมูลล่าสุดจาก Google Sheets</span>
@@ -294,7 +294,7 @@ export function GoogleWorkspacePanel({
             type="button"
             disabled={busy}
             onClick={handleSyncAllTables}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#7A1629] px-4 py-2 text-xs font-semibold text-white hover:bg-[#5E1020] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A8A] dark:bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#172554] dark:hover:bg-[#1D4ED8] disabled:opacity-50"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>ซิงก์ทุกตารางลง Google Sheets ทันที</span>
@@ -306,8 +306,8 @@ export function GoogleWorkspacePanel({
             role={statusMessage.type === 'error' ? 'alert' : 'status'}
             className={`rounded-xl border px-4 py-3 text-sm ${
               statusMessage.type === 'error'
-                ? 'border-[#FCA5A5] dark:border-[#7F1D1D] bg-[#FEF2F2] dark:bg-[#2F1519] text-[#991B1B] dark:text-[#FCA5A5]'
-                : 'border-[#86EFAC] dark:border-[#166534] bg-[#F0FDF4] dark:bg-[#143322] text-[#166534] dark:text-[#86EFAC]'
+                ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200'
+                : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200'
             }`}
           >
             {statusMessage.text}
@@ -317,11 +317,11 @@ export function GoogleWorkspacePanel({
 
       {/* Reference URLs + Export/Backup */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="rounded-2xl border border-[#DFD1BA] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-4 surface-card">
-          <div className="flex items-center justify-between gap-3 border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
+        <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-4 surface-card">
+          <div className="flex items-center justify-between gap-3 border-b border-[#DCE6F2] dark:border-[#1E293B] pb-3">
             <div className="flex items-center gap-2">
-              <HardDrive className="h-5 w-5 text-[#1D4ED8] dark:text-[#60A5FA]" aria-hidden="true" />
-              <h3 className="font-display text-base font-bold text-[#23181A] dark:text-[#F2EFEA]">
+              <HardDrive className="h-5 w-5 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
+              <h3 className="font-display text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]">
                 ลิงก์อ้างอิง Google Sheet &amp; โฟลเดอร์ Google Drive
               </h3>
             </div>
@@ -331,7 +331,7 @@ export function GoogleWorkspacePanel({
             <div className="space-y-1.5">
               <label
                 htmlFor="gsheet-ref-input"
-                className="block text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA]"
+                className="block text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]"
               >
                 URL หรือ ID ของ Google Sheet ฐานข้อมูล
               </label>
@@ -342,14 +342,14 @@ export function GoogleWorkspacePanel({
                   value={sheetInput}
                   onChange={(e) => setSheetInput(e.target.value)}
                   placeholder="https://docs.google.com/spreadsheets/d/..."
-                  className="flex-1 rounded-xl border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] px-3 py-2 text-xs text-[#23181A] dark:text-[#F2EFEA]"
+                  className="flex-1 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
                 />
                 {config.spreadsheetUrl && (
                   <a
                     href={config.spreadsheetUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#2B2F3A] px-3 py-2 text-xs font-semibold text-[#166534] dark:text-[#4ADE80]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F4F8FC] dark:bg-[#1E293B] px-3 py-2 text-xs font-semibold text-[#047857] dark:text-[#6EE7B7]"
                   >
                     <span>เปิด</span>
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -361,7 +361,7 @@ export function GoogleWorkspacePanel({
             <div className="space-y-1.5">
               <label
                 htmlFor="gdrive-ref-input"
-                className="block text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA]"
+                className="block text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]"
               >
                 URL หรือ ID ของโฟลเดอร์ Google Drive
               </label>
@@ -372,14 +372,14 @@ export function GoogleWorkspacePanel({
                   value={folderInput}
                   onChange={(e) => setFolderInput(e.target.value)}
                   placeholder="https://drive.google.com/drive/folders/..."
-                  className="flex-1 rounded-xl border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] px-3 py-2 text-xs text-[#23181A] dark:text-[#F2EFEA]"
+                  className="flex-1 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-xs text-[#0F172A] dark:text-[#F1F5F9]"
                 />
                 {config.driveFolderUrl && (
                   <a
                     href={config.driveFolderUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#2B2F3A] px-3 py-2 text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F4F8FC] dark:bg-[#1E293B] px-3 py-2 text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA]"
                   >
                     <span>เปิด</span>
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -391,7 +391,7 @@ export function GoogleWorkspacePanel({
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#166534] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#047857] px-4 py-2 text-xs font-semibold text-white hover:bg-[#065F46] disabled:opacity-50"
             >
               <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>บันทึกลิงก์ลงตาราง Settings</span>
@@ -399,15 +399,15 @@ export function GoogleWorkspacePanel({
           </form>
         </section>
 
-        <section className="rounded-2xl border border-[#DFD1BA] dark:border-[#343842] bg-white dark:bg-[#22242B] p-6 space-y-4 surface-card">
-          <div className="flex items-center gap-2 border-b border-[#EAE0CE] dark:border-[#343842] pb-3">
-            <DatabaseBackup className="h-5 w-5 text-[#7A1629] dark:text-[#E8C97A]" aria-hidden="true" />
-            <h3 className="font-display text-base font-bold text-[#23181A] dark:text-[#F2EFEA]">
+        <section className="rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-6 space-y-4 surface-card">
+          <div className="flex items-center gap-2 border-b border-[#DCE6F2] dark:border-[#1E293B] pb-3">
+            <DatabaseBackup className="h-5 w-5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
+            <h3 className="font-display text-base font-bold text-[#0F172A] dark:text-[#F1F5F9]">
               ส่งออกข้อมูลและสำรองฐานข้อมูล (Backup / Restore)
             </h3>
           </div>
 
-          <p className="text-xs text-[#66585B] dark:text-[#A19B91] leading-relaxed">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
             ดาวน์โหลดข้อมูลนักศึกษาเป็นไฟล์ Excel (.xlsx), CSV หรือ JSON Snapshot เพื่อเก็บสำรองภายนอก
             {isAdmin ? ' และสามารถนำเข้าไฟล์ JSON Snapshot เพื่อกู้คืนข้อมูลลง Google Sheets ได้' : ''}
           </p>
@@ -416,26 +416,26 @@ export function GoogleWorkspacePanel({
             <button
               type="button"
               onClick={() => exportStudentsToExcel(students)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] px-3.5 py-2 text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA] hover:bg-[#EFE5D1] dark:hover:bg-[#2B2F3A]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F4F8FC] dark:bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EFF6FF] dark:hover:bg-[#1E293B]"
             >
               ส่งออก Excel (.xlsx)
             </button>
             <button
               type="button"
               onClick={() => exportStudentsToCsv(students)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CBB8] dark:border-[#434856] bg-[#FAF6EE] dark:bg-[#1A1C21] px-3.5 py-2 text-xs font-semibold text-[#23181A] dark:text-[#F2EFEA] hover:bg-[#EFE5D1] dark:hover:bg-[#2B2F3A]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] dark:border-[#334155] bg-[#F4F8FC] dark:bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#EFF6FF] dark:hover:bg-[#1E293B]"
             >
               ส่งออก CSV
             </button>
             <button
               type="button"
               onClick={onDownloadJsonBackup}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C6922C] dark:border-[#E8C97A]/60 bg-[#FDF8EC] dark:bg-[#2D2414] px-3.5 py-2 text-xs font-semibold text-[#7A1629] dark:text-[#F4D98A] hover:bg-[#F7EBCB] dark:hover:bg-[#3A2E19]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#1D4ED8]/60 bg-[#EFF6FF] dark:bg-[#172554] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A8A]/70"
             >
               ดาวน์โหลด JSON Backup
             </button>
             {isAdmin && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#7A1629] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#5E1020]">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1E3A8A] dark:bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#172554] dark:hover:bg-[#1D4ED8]">
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>กู้คืนจากไฟล์ JSON</span>
                 <input

@@ -12,6 +12,8 @@ export type ApplicationStatus =
   | 'needs_revision'
   | 'rejected';
 
+export type StudentStatusColor = 'red' | 'yellow' | 'green';
+
 export interface UploadedFileMeta {
   id: string;
   name: string;
@@ -134,10 +136,14 @@ export interface BasicInfoData {
   // Part 4: Necessity
   necessityReason: string;
   spendingPlan: string;
-  // Part 5: Documents
+  // Part 2 / Personal Documents & House Photos
+  idCardDocs?: UploadedFileMeta[];
+  houseRegDocs?: UploadedFileMeta[];
   housePhotos: UploadedFileMeta[];
   supportingDocs: UploadedFileMeta[];
   documentNote: string;
+  // Admin Status Color Tag (Red -> Yellow -> Green)
+  statusColor?: StudentStatusColor;
   // Meta
   isDraft: boolean;
   savedAt?: string;
@@ -301,6 +307,15 @@ export interface ScholarshipCategorySummary {
   recipients: ScholarshipRecipientEntry[];
 }
 
+export interface StudentStatusTableRow {
+  studentUserId: string;
+  studentId: string;
+  fullName: string;
+  yearLevel: YearLevel;
+  academicYear: AcademicYear;
+  statusColor: StudentStatusColor;
+}
+
 export interface PublicOverviewStats {
   totalAllStudents: number;
   filteredTotal: number;
@@ -314,6 +329,12 @@ export interface PublicOverviewStats {
   averageGpax: string;
   approvedVolunteerHours: number;
   pendingVolunteerHours: number;
+  colorStatusCounts: {
+    red: number;
+    yellow: number;
+    green: number;
+  };
+  studentStatusRows: StudentStatusTableRow[];
   yearLevelCounts: { yearLevel: YearLevel; total: number }[];
   academicYearCounts: AcademicYearCount[];
   byYearLevel: YearLevelSummaryBucket[];

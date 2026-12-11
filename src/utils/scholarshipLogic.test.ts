@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   buildDefaultStudentPassword,
   buildPublicOverviewStats,
+  buildReceivedScholarshipsFromChecklist,
   buildScholarshipRecipientsSummary,
   calculateApprovedVolunteerHours,
+  canAccessScholarshipOverview,
   canDeleteUserAccount,
   canResetUserPassword,
   createEmptyBasicInfo,
@@ -12,9 +14,11 @@ import {
   evaluateLoginAttemptStatus,
   evaluatePasswordStrength,
   extractConfirmedReceivedScholarships,
+  extractScholarshipChecklistState,
   filterStudentRecords,
   formatStructuredAddress,
   generateVerificationCode,
+  getStudentStatusColorMeta,
   inferStudentIdFromCmruEmail,
   isVolunteerModuleUnlocked,
   LOGIN_LOCKOUT_DURATION_MS,
@@ -24,8 +28,11 @@ import {
   prefillApplicationFromBasicInfo,
   recordFailedAttemptState,
   resolveAdvisorDisplayName,
+  resolveStudentStatusColor,
   sanitizeCsvCell,
   sanitizeReceivedScholarships,
+  SCHOLARSHIP_PRESET_OPTIONS,
+  sortStudentsByStatusColor,
   validateAdminSetupPayload,
   validateCmruStudentEmail,
   validatePasswordChangePayload,
@@ -1137,4 +1144,103 @@ test('googleSheetsDb hashes and verifies passwords and round-trips all 8 Google 
   assert.equal(hydrated.students[0].volunteers.length, 1);
   assert.equal(hydrated.workspaceConfig.spreadsheetId, '1AbCdEfGhIjKlMnOpQrStUvWxYz');
 });
+
+test('19. scholarship checklist helpers round-trip 10 preset options and custom other text', () => {
+  assert.equal(SCHOLARSHIP_PRESET_OPTIONS.length, 10);
+
+  const built = buildReceivedScholarshipsFromChecklist(
+    [SCHOLARSHIP_PRESET_OPTIONS[0], SCHOLARSHIP_PRESET_OPTIONS[3]],
+    true,
+    'ทุนเทศบาลนครเชียงใหม่, ทุนศิษย์เก่าสังคมศึกษา'
+  );
+  assert.equal(built.length, 4);
+
+  const extracted = extractScholarshipChecklistState(built);
+  assert.deepEqual(extracted.selectedPresets, [
+    SCHOLARSHIP_PRESET_OPTIONS[0],
+    SCHOLARSHIP_PRESET_OPTIONS[3],
+  ]);
+  assert.equal(extracted.hasOther, true);
+  assert.equal(extracted.otherText, 'ทุนเทศบาลนครเชียงใหม่, ทุนศิษย์เก่าสังคมศึกษา');
+});
+
+test('20. resolveStudentStatusColor, sortStudentsByStatusColor, and overview colorStatusCounts enforce Red -> Yellow -> Green order', () => {
+  const makeRec = (
+    id: string,
+    studentId: string,
+    statusColor?: 'red' | 'yellow' | 'green',
+    appStatus?: 'draft' | 'submitted' | 'approved'
+  ): StudentFullRecord => {
+    const basic = createEmptyBasicInfo(`stu_${id}`, studentId, `นักศึกษา ${id}`);
+    basic.statusColor = statusColor;
+    basic.pdpaConsented = true;
+    basic.isDraft = false;
+    const app = appStatus
+      ? {
+          ...prefillApplicationFromBasicInfo(basic, null, `stu_${id}`),
+          status: appStatus,
+        }
+      : null;
+    return {
+      user: {
+        id: `stu_${id}`,
+        role: 'student',
+        username: studentId,
+        studentId,
+        fullName: `นักศึกษา ${id}`,
+        authProvider: 'password',
+        hasPassword: true,
+        createdAt: '2026-11-27T08:00:00.000Z',
+      },
+      basicInfo: basic,
+      application: app,
+      grades: [],
+      volunteers: [],
+    };
+  };
+
+  const greenExplicit = makeRec('1', '69000001', 'green', 'draft');
+  const yellowFallback = makeRec('2', '69000002', undefined, 'submitted');
+  const redExplicit = makeRec('3', '69000003', 'red', 'approved');
+  const greenFallback = makeRec('4', '69000004', undefined, 'approved');
+
+  assert.equal(resolveStudentStatusColor(greenExplicit), 'green');
+  assert.equal(resolveStudentStatusColor(yellowFallback), 'yellow');
+  assert.equal(resolveStudentStatusColor(redExplicit), 'red');
+  assert.equal(resolveStudentStatusColor(greenFallback), 'green');
+  assert.equal(getStudentStatusColorMeta('red').label, 'สีแดง');
+
+  const sorted = sortStudentsByStatusColor([
+    greenExplicit,
+    yellowFallback,
+    redExplicit,
+    greenFallback,
+  ]);
+  assert.deepEqual(
+    sorted.map((r) => resolveStudentStatusColor(r)),
+    ['red', 'yellow', 'green', 'green']
+  );
+
+  const overview = buildPublicOverviewStats([
+    greenExplicit,
+    yellowFallback,
+    redExplicit,
+    greenFallback,
+  ]);
+  assert.deepEqual(overview.colorStatusCounts, { red: 1, yellow: 1, green: 2 });
+  assert.deepEqual(
+    overview.studentStatusRows.map((row) => row.statusColor),
+    ['red', 'yellow', 'green', 'green']
+  );
+});
+
+test('21. canAccessScholarshipOverview blocks unauthenticated guests and allows authenticated roles only', () => {
+  assert.equal(canAccessScholarshipOverview(null), false);
+  assert.equal(canAccessScholarshipOverview(undefined), false);
+  assert.equal(canAccessScholarshipOverview({ role: '' }), false);
+  assert.equal(canAccessScholarshipOverview({ role: 'student' }), true);
+  assert.equal(canAccessScholarshipOverview({ role: 'teacher' }), true);
+  assert.equal(canAccessScholarshipOverview({ role: 'admin' }), true);
+});
+
 

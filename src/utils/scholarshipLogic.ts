@@ -8,11 +8,31 @@ import type {
   ScholarshipApplicationData,
   ScholarshipCategorySummary,
   StudentFullRecord,
+  StudentStatusColor,
   UserRole,
   VolunteerRecord,
   YearLevel,
   YearLevelSummaryBucket,
 } from '../types/scholarship';
+
+export const SCHOLARSHIP_PRESET_OPTIONS = [
+  'ทุนมหาวิทยาลัยราชภัฏเชียงใหม่',
+  'ทุนอาหารกลางวัน',
+  'ทุน CYF มูลนิธิศึกษาสร้างฝัน',
+  'ทุนสุธาสินี',
+  'ทุนทิสโก้ (TISCO Foundation)',
+  'ทุนการศึกษาองค์การสงเคราะห์ทหารผ่านศึก',
+  'ทุนสมเด็จพระกนิษฐาธิราชเจ้า',
+  'ทุนโครงการคอมแพชั่นเด็กดอย',
+  'ทุนอายิโนะโมะโต๊ะ',
+  'ทุนนายห้างโรงปูน',
+] as const;
+
+export const STATUS_COLOR_ORDER: Record<StudentStatusColor, number> = {
+  red: 0,
+  yellow: 1,
+  green: 2,
+};
 
 export const ACADEMIC_YEARS: AcademicYear[] = [
   '2569',
@@ -476,6 +496,12 @@ export function canResetUserPassword(actorRole: UserRole): boolean {
   return actorRole === 'admin';
 }
 
+export function canAccessScholarshipOverview(
+  user?: { role?: UserRole | string | null } | null
+): boolean {
+  return user?.role === 'student' || user?.role === 'teacher' || user?.role === 'admin';
+}
+
 export function canDeleteUserAccount(params: {
   actorRole: UserRole;
   actorUserId: string;
@@ -562,11 +588,149 @@ export function createEmptyBasicInfo(email = '', fullName = '', studentId = ''):
     livingWithOther: '',
     necessityReason: '',
     spendingPlan: '',
+    idCardDocs: [],
+    houseRegDocs: [],
     housePhotos: [],
     supportingDocs: [],
     documentNote: '',
     isDraft: true,
   };
+}
+
+export function resolveStudentStatusColor(rec: {
+  basicInfo?: Partial<BasicInfoData> | null;
+  application?: { status?: ApplicationStatus } | null;
+}): StudentStatusColor {
+  const explicit = rec.basicInfo?.statusColor;
+  if (explicit === 'red' || explicit === 'yellow' || explicit === 'green') {
+    return explicit;
+  }
+  if (rec.application?.status === 'approved') {
+    return 'green';
+  }
+  if (
+    (rec.application && rec.application.status && rec.application.status !== 'draft') ||
+    rec.basicInfo?.isDraft === false
+  ) {
+    return 'yellow';
+  }
+  return 'red';
+}
+
+export function getStudentStatusColorMeta(color: StudentStatusColor): {
+  color: StudentStatusColor;
+  label: string;
+  shortLabel: string;
+  description: string;
+  dotClass: string;
+  badgeClass: string;
+} {
+  switch (color) {
+    case 'red':
+      return {
+        color: 'red',
+        label: 'สีแดง',
+        shortLabel: 'แดง',
+        description: 'เร่งด่วน / ต้องติดตาม',
+        dotClass: 'bg-rose-500',
+        badgeClass:
+          'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300',
+      };
+    case 'yellow':
+      return {
+        color: 'yellow',
+        label: 'สีเหลือง',
+        shortLabel: 'เหลือง',
+        description: 'รอพิจารณา / ปานกลาง',
+        dotClass: 'bg-amber-400',
+        badgeClass:
+          'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300',
+      };
+    case 'green':
+      return {
+        color: 'green',
+        label: 'สีเขียว',
+        shortLabel: 'เขียว',
+        description: 'เรียบร้อย / ผ่านเกณฑ์',
+        dotClass: 'bg-emerald-500',
+        badgeClass:
+          'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300',
+      };
+  }
+}
+
+export function sortStudentsByStatusColor<T extends StudentFullRecord>(records: T[]): T[] {
+  return [...records].sort((a, b) => {
+    const colorDiff =
+      STATUS_COLOR_ORDER[resolveStudentStatusColor(a)] -
+      STATUS_COLOR_ORDER[resolveStudentStatusColor(b)];
+    if (colorDiff !== 0) return colorDiff;
+    const idA = a.basicInfo.studentId || a.user.studentId || '';
+    const idB = b.basicInfo.studentId || b.user.studentId || '';
+    const idCmp = idA.localeCompare(idB, 'th');
+    if (idCmp !== 0) return idCmp;
+    const nameA = a.basicInfo.fullName || a.user.fullName || '';
+    const nameB = b.basicInfo.fullName || b.user.fullName || '';
+    return nameA.localeCompare(nameB, 'th');
+  });
+}
+
+export function extractScholarshipChecklistState(
+  receivedScholarships?: ReceivedScholarshipItem[],
+  fallbackDetail?: string
+): {
+  selectedPresets: string[];
+  hasOther: boolean;
+  otherText: string;
+} {
+  const cleaned = sanitizeReceivedScholarships(receivedScholarships, fallbackDetail);
+  const presetKeyMap = new Map<string, string>(
+    SCHOLARSHIP_PRESET_OPTIONS.map((opt) => [opt.toLowerCase(), opt])
+  );
+  const selectedPresets: string[] = [];
+  const customNames: string[] = [];
+
+  for (const item of cleaned) {
+    const key = normalizeScholarshipName(item.name).toLowerCase();
+    const matchedPreset = presetKeyMap.get(key);
+    if (matchedPreset) {
+      if (!selectedPresets.includes(matchedPreset)) {
+        selectedPresets.push(matchedPreset);
+      }
+    } else if (item.name.trim()) {
+      customNames.push(item.name.trim());
+    }
+  }
+
+  return {
+    selectedPresets,
+    hasOther: customNames.length > 0,
+    otherText: customNames.join(', '),
+  };
+}
+
+export function buildReceivedScholarshipsFromChecklist(
+  selectedPresets: string[],
+  hasOther: boolean,
+  otherText: string
+): ReceivedScholarshipItem[] {
+  const items: ReceivedScholarshipItem[] = [];
+  selectedPresets.forEach((name, idx) => {
+    const clean = normalizeScholarshipName(name);
+    if (clean) {
+      items.push({ id: `sch_preset_${idx + 1}`, name: clean });
+    }
+  });
+  if (hasOther && otherText.trim()) {
+    const parts = otherText
+      .split(/[\n,;]+/)
+      .map((part) => normalizeScholarshipName(part))
+      .filter(Boolean);
+    parts.forEach((part, idx) => {
+      items.push({ id: `sch_other_${idx + 1}`, name: part });
+    });
+  }
+  return sanitizeReceivedScholarships(items);
 }
 
 export function normalizeScholarshipName(name: string): string {
@@ -984,6 +1148,22 @@ export function buildPublicOverviewStats(
     pendingVolunteerHours += vol.pendingHours;
   }
 
+  const colorStatusCounts = { red: 0, yellow: 0, green: 0 };
+  const studentStatusRows = sortStudentsByStatusColor(filtered).map((rec) => {
+    const statusColor = resolveStudentStatusColor(rec);
+    colorStatusCounts[statusColor] += 1;
+    return {
+      studentUserId: rec.user.id,
+      studentId: rec.basicInfo.studentId || rec.user.studentId || '-',
+      fullName: rec.basicInfo.fullName || rec.user.fullName || '-',
+      yearLevel: (rec.application?.yearLevel || rec.basicInfo.yearLevel || 'ปี 1') as YearLevel,
+      academicYear: (rec.application?.academicYear ||
+        rec.basicInfo.academicYear ||
+        '2569') as AcademicYear,
+      statusColor,
+    };
+  });
+
   return {
     totalAllStudents: allRecords.length,
     filteredTotal: filtered.length,
@@ -997,6 +1177,8 @@ export function buildPublicOverviewStats(
     averageGpax: gpaxN > 0 ? (gpaxSum / gpaxN).toFixed(2) : '0.00',
     approvedVolunteerHours,
     pendingVolunteerHours,
+    colorStatusCounts,
+    studentStatusRows,
     yearLevelCounts,
     academicYearCounts,
     byYearLevel: Array.from(bucketMap.values()),

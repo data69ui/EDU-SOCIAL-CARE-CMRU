@@ -12,6 +12,7 @@ import type {
   ScholarshipApplicationData,
   SemesterType,
   StudentFullRecord,
+  StudentStatusColor,
   SystemSnapshotPayload,
   UploadedFileMeta,
   UserAccount,
@@ -175,6 +176,7 @@ export const api = {
     yearLevel: YearLevel | 'all' = 'all'
   ): Promise<{ overview: PublicOverviewStats }> {
     const state = await ensureState(false);
+    requireCurrentUser(state);
     return {
       overview: buildPublicOverviewStats(state.students, academicYear, yearLevel),
     };
@@ -615,9 +617,23 @@ export const api = {
       throw new Error('ไม่พบข้อมูลนักศึกษา');
     }
 
+    const existingBasic = state.students[idx].basicInfo;
     const nextBasic: BasicInfoData = {
       ...basicInfo,
-      studentId: basicInfo.studentId || actor.studentId || state.students[idx].basicInfo.studentId,
+      studentId: basicInfo.studentId || actor.studentId || existingBasic.studentId,
+      idCardDocs:
+        basicInfo.idCardDocs !== undefined
+          ? basicInfo.idCardDocs
+          : existingBasic.idCardDocs || [],
+      houseRegDocs:
+        basicInfo.houseRegDocs !== undefined
+          ? basicInfo.houseRegDocs
+          : existingBasic.houseRegDocs || [],
+      housePhotos:
+        Array.isArray(basicInfo.housePhotos) && basicInfo.housePhotos.length > 0
+          ? basicInfo.housePhotos
+          : existingBasic.housePhotos || [],
+      statusColor: basicInfo.statusColor ?? existingBasic.statusColor,
       supportingDocs: [],
       documentNote: '',
       savedAt: new Date().toISOString(),
@@ -639,6 +655,38 @@ export const api = {
       syncTableToSheets('Students', extractAllStudentRowsForSync(state)),
       syncTableToSheets('Scholarships', serializeScholarshipRows(state.students)),
     ]);
+
+    return { basicInfo: nextBasic };
+  },
+
+  async savePersonalDocuments(payload: {
+    idCardDocs: UploadedFileMeta[];
+    houseRegDocs: UploadedFileMeta[];
+    housePhotos: UploadedFileMeta[];
+  }): Promise<{ basicInfo: BasicInfoData }> {
+    const state = await ensureState(false);
+    const actor = requireCurrentUser(state);
+    const idx = findStudentIndex(state, actor.id);
+    if (idx < 0) {
+      throw new Error('ไม่พบข้อมูลนักศึกษา');
+    }
+
+    const existingBasic = state.students[idx].basicInfo;
+    const nextBasic: BasicInfoData = {
+      ...existingBasic,
+      idCardDocs: payload.idCardDocs || [],
+      houseRegDocs: payload.houseRegDocs || [],
+      housePhotos: payload.housePhotos || [],
+      savedAt: new Date().toISOString(),
+    };
+
+    state.students[idx] = {
+      ...state.students[idx],
+      basicInfo: nextBasic,
+    };
+
+    const { syncTableToSheets } = await import('./googleSheetsDb');
+    await syncTableToSheets('Students', extractAllStudentRowsForSync(state));
 
     return { basicInfo: nextBasic };
   },
@@ -798,6 +846,32 @@ export const api = {
       students: state.students,
       teacherNames: getTeacherNamesFromState(state),
     };
+  },
+
+  async updateStudentStatusColor(
+    studentUserId: string,
+    statusColor: StudentStatusColor
+  ): Promise<{ basicInfo: BasicInfoData }> {
+    const state = await ensureState(false);
+    const actor = requireCurrentUser(state);
+    if (actor.role !== 'admin' && actor.role !== 'teacher') {
+      throw new Error('ไม่มีสิทธิ์กำหนดแถบสีสถานะนักศึกษา');
+    }
+    const idx = findStudentIndex(state, studentUserId);
+    if (idx < 0) {
+      throw new Error('ไม่พบข้อมูลนักศึกษา');
+    }
+    const nextBasic: BasicInfoData = {
+      ...state.students[idx].basicInfo,
+      statusColor,
+    };
+    state.students[idx] = {
+      ...state.students[idx],
+      basicInfo: nextBasic,
+    };
+    const { syncTableToSheets } = await import('./googleSheetsDb');
+    await syncTableToSheets('Students', extractAllStudentRowsForSync(state));
+    return { basicInfo: nextBasic };
   },
 
   async importStudentsExcel(rows: ImportedStudentRow[]): Promise<{ result: ImportStudentsResult }> {

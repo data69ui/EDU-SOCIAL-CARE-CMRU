@@ -93,7 +93,7 @@ export function ThemeToggleButton({
       <div
         role="group"
         aria-label="เลือกโหมดการแสดงผล"
-        className={`grid grid-cols-2 gap-1 rounded-xl border border-white/15 bg-black/20 p-1 ${className}`}
+        className={`grid grid-cols-2 gap-1 rounded-xl border border-white/15 bg-slate-950/35 p-1 ${className}`}
       >
         <button
           type="button"
@@ -101,8 +101,8 @@ export function ThemeToggleButton({
           aria-pressed={theme === 'light'}
           className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
             theme === 'light'
-              ? 'bg-[#C6922C] text-[#23181A] font-semibold shadow-xs'
-              : 'text-white/80 hover:text-white hover:bg-white/10'
+              ? 'bg-white text-[#1E3A8A] font-semibold shadow-xs'
+              : 'text-sky-100/80 hover:text-white hover:bg-white/10'
           }`}
         >
           <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -114,8 +114,8 @@ export function ThemeToggleButton({
           aria-pressed={theme === 'dark'}
           className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
             theme === 'dark'
-              ? 'bg-[#7A1629] text-[#F9E8B2] border border-[#E8C97A]/70 font-semibold shadow-xs'
-              : 'text-white/80 hover:text-white hover:bg-white/10'
+              ? 'bg-[#2563EB] text-white border border-sky-300/40 font-semibold shadow-xs'
+              : 'text-sky-100/80 hover:text-white hover:bg-white/10'
           }`}
         >
           <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -132,7 +132,7 @@ export function ThemeToggleButton({
         onClick={toggleTheme}
         aria-label={isDark ? 'สลับเป็นโหมดสว่าง (Light Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)'}
         title={isDark ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'}
-        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD1BA] bg-[#FAF6EE] text-[#7A1629] hover:bg-[#F3ECDF] dark:border-[#3A3E4A] dark:bg-[#282B33] dark:text-[#E8C97A] dark:hover:bg-[#323640] transition-colors ${className}`}
+        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F2] bg-[#F4F8FC] text-[#1E3A8A] hover:bg-[#E8F1FC] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#7DD3FC] dark:hover:bg-[#273549] transition-colors ${className}`}
       >
         {isDark ? (
           <Sun className="h-4 w-4" aria-hidden="true" />
@@ -148,16 +148,16 @@ export function ThemeToggleButton({
       type="button"
       onClick={toggleTheme}
       aria-label={isDark ? 'สลับเป็นโหมดสว่าง (Light Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)'}
-      className={`inline-flex items-center gap-1.5 rounded-xl border border-[#DFD1BA] bg-white px-3 py-1.5 text-xs font-medium text-[#23181A] hover:bg-[#FAF6EE] dark:border-[#3A3E4A] dark:bg-[#282B33] dark:text-[#F2EFEA] dark:hover:bg-[#323640] transition-colors whitespace-nowrap shrink-0 ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-xl border border-[#DCE6F2] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F4F8FC] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F1F5F9] dark:hover:bg-[#273549] transition-colors whitespace-nowrap shrink-0 ${className}`}
     >
       {isDark ? (
         <>
-          <Sun className="h-3.5 w-3.5 text-[#E8C97A] shrink-0" aria-hidden="true" />
+          <Sun className="h-3.5 w-3.5 text-[#7DD3FC] shrink-0" aria-hidden="true" />
           <span>โหมดสว่าง</span>
         </>
       ) : (
         <>
-          <Moon className="h-3.5 w-3.5 text-[#7A1629] shrink-0" aria-hidden="true" />
+          <Moon className="h-3.5 w-3.5 text-[#1E3A8A] shrink-0" aria-hidden="true" />
           <span>โหมดมืด</span>
         </>
       )}

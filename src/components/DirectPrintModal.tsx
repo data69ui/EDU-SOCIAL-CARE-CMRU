@@ -94,19 +94,19 @@ export function DirectPrintModal({
       animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
       transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: [0.16, 1, 0.3, 1] }}
       style={{ willChange: 'transform, opacity' }}
-      className="no-print fixed inset-0 z-[70] flex flex-col bg-[#1F1719]/92"
+      className="no-print fixed inset-0 z-[70] flex flex-col bg-slate-950/90"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D8CBB8] dark:border-[#343842] bg-white dark:bg-[#22242B] px-4 py-3 sm:px-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE6F2] dark:border-[#334155] bg-white dark:bg-[#1E293B] px-4 py-3 sm:px-6 shadow-sm">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-sm sm:text-base font-bold text-[#7A1629] dark:text-[#F4D98A] truncate">
+            <h2 className="font-display text-sm sm:text-base font-bold text-[#1E3A8A] dark:text-[#7DD3FC] truncate">
               หน้าจอสั่งพิมพ์เอกสารจริง (Direct Print Screen)
             </h2>
-            <span className="inline-flex items-center rounded-md border border-[#E5CFA0] dark:border-[#6A5220] bg-[#FDF8EC] dark:bg-[#2D2414] px-2 py-0.5 text-[11px] font-semibold text-[#7A1629] dark:text-[#F4D98A] tabular-nums">
+            <span className="inline-flex items-center rounded-md border border-[#BAE6FD] dark:border-[#0284C7]/50 bg-[#EFF6FF] dark:bg-[#0F172A] px-2 py-0.5 text-[11px] font-semibold text-[#1E3A8A] dark:text-[#7DD3FC] tabular-nums">
               {orientation === 'landscape' ? 'A4 แนวนอน' : 'A4 แนวตั้ง'} · {pageCount} หน้า
             </span>
           </div>
-          <p className="text-xs text-[#66585B] dark:text-[#A19B91] truncate mt-0.5">
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">
             พร้อมสั่งพิมพ์ไฟล์: {filename}
           </p>
         </div>
@@ -116,7 +116,7 @@ export function DirectPrintModal({
             href={blobUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#7A1629] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#5B0F1D] transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] transition-colors shadow-xs"
           >
             <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>เปิดหน้าจอพิมพ์ในแท็บใหม่ (Print)</span>
@@ -125,7 +125,7 @@ export function DirectPrintModal({
           <button
             type="button"
             onClick={handlePrintPdfFrame}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#7A1629] dark:border-[#C6922C]/70 bg-[#FDF8EC] dark:bg-[#2D2414] px-3.5 py-2 text-xs font-semibold text-[#7A1629] dark:text-[#F4D98A] hover:bg-[#F7ECD1] dark:hover:bg-[#3A2E19] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2563EB] dark:border-[#38BDF8]/60 bg-[#EFF6FF] dark:bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] dark:text-[#7DD3FC] hover:bg-[#DBEAFE] dark:hover:bg-[#1E293B] transition-colors"
           >
             <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>สั่งพิมพ์จากหน้านี้</span>
@@ -134,7 +134,7 @@ export function DirectPrintModal({
           <a
             href={blobUrl}
             download={filename}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] px-3.5 py-2 text-xs font-medium text-[#23181A] dark:text-[#F2EFEA] hover:bg-[#FAF6EE] dark:hover:bg-[#2D313B] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] px-3.5 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F4F8FC] dark:hover:bg-[#334155] transition-colors"
           >
             <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>ดาวน์โหลด PDF</span>
@@ -144,7 +144,7 @@ export function DirectPrintModal({
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าจอสั่งพิมพ์จริง"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#D8CBB8] dark:border-[#434856] bg-white dark:bg-[#1A1C21] px-3 py-2 text-xs font-medium text-[#5A4B4E] dark:text-[#C8C2B8] hover:bg-[#FAF6EE] dark:hover:bg-[#2D313B] transition-colors"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] dark:border-[#475569] bg-white dark:bg-[#0F172A] px-3 py-2 text-xs font-medium text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F4F8FC] dark:hover:bg-[#334155] transition-colors"
           >
             <X className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>ปิด</span>
@@ -155,14 +155,14 @@ export function DirectPrintModal({
       {printHint && (
         <div
           role="status"
-          className="border-b border-[#E5CFA0] dark:border-[#6A5220] bg-[#FDF8EC] dark:bg-[#2D2414] px-4 py-2 text-xs text-[#7A1629] dark:text-[#F4D98A] sm:px-6"
+          className="border-b border-[#BAE6FD] dark:border-[#0284C7]/50 bg-[#EFF6FF] dark:bg-[#0F172A] px-4 py-2 text-xs text-[#1E3A8A] dark:text-[#7DD3FC] sm:px-6"
         >
           {printHint}
         </div>
       )}
 
       {/* Printable A4 Sheet Stack Preview (always visible across all browsers/iframes) */}
-      <div className="flex-1 min-h-0 overflow-y-auto bg-[#4B4E52] dark:bg-[#141519] p-4 sm:p-8">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-slate-600 dark:bg-[#0B1120] p-4 sm:p-8">
         {pageImages.length > 0 ? (
           <div className="mx-auto space-y-6">
             {pageImages.map((src, index) => (
@@ -172,7 +172,7 @@ export function DirectPrintModal({
                   orientation === 'landscape' ? 'max-w-[1060px]' : 'max-w-[794px]'
                 }`}
               >
-                <div className="mb-2 flex items-center justify-between border-b border-[#F0E8D8] pb-1.5 text-[11px] font-medium text-[#66585B] tabular-nums">
+                <div className="mb-2 flex items-center justify-between border-b border-slate-200 pb-1.5 text-[11px] font-medium text-[#64748B] tabular-nums">
                   <span>{filename}</span>
                   <span>
                     หน้า {index + 1} / {pageImages.length}

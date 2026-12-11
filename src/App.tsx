@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
 import { api } from './services/api';
-import type { StudentFullRecord, UserAccount, UserRole } from './types/scholarship';
-import { TopBar } from './components/TopBar';
-import { PublicHomePortal, PublicHomeTab } from './components/PublicHomePortal';
+import type { StudentFullRecord, UserAccount } from './types/scholarship';
 import { LoginPortal } from './components/LoginPortal';
 import { StudentDashboard, StudentSectionKey } from './components/StudentDashboard';
 import { StaffDashboard, StaffSectionKey } from './components/StaffDashboard';
 import { ChangePasswordPanel } from './components/ChangePasswordPanel';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { SaveSuccessProvider } from './contexts/SaveSuccessContext';
+import { ImageLightboxProvider } from './contexts/ImageLightboxContext';
 
 export default function App() {
   const [initializing, setInitializing] = useState(true);
@@ -21,16 +20,6 @@ export default function App() {
   const [staffSection, setStaffSection] = useState<StaffSectionKey>('home');
   const [authError, setAuthError] = useState<string | null>(null);
   const [initialPasswordBanner, setInitialPasswordBanner] = useState<string | null>(null);
-
-  // Start at login screen by default; guest can switch to public overview anytime
-  const [guestView, setGuestView] = useState<'overview' | 'login'>('login');
-  const [publicHomeTab, setPublicHomeTab] = useState<PublicHomeTab>('overview');
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [loginInitialRole, setLoginInitialRole] = useState<UserRole>('student');
-  const [loginInitialStudentMode, setLoginInitialStudentMode] = useState<
-    'login' | 'register'
-  >('login');
-
   const [bootError, setBootError] = useState<string | null>(null);
 
   const loadStudentData = async () => {
@@ -80,7 +69,6 @@ export default function App() {
     setUser(authedUser);
     setStudentSection('home');
     setStaffSection('home');
-    setMobileSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
     requestAnimationFrame(() => {
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -127,8 +115,6 @@ export default function App() {
     setTeacherNames([]);
     setStudentSection('home');
     setStaffSection('home');
-    setGuestView('login');
-    setPublicHomeTab('overview');
     refreshAuthStatus();
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -140,30 +126,6 @@ export default function App() {
     setTeacherNames([]);
     setStudentSection('home');
     setStaffSection('home');
-    setGuestView('login');
-    setPublicHomeTab('overview');
-    refreshAuthStatus();
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
-
-  const handleGoHome = () => {
-    setStudentSection('home');
-    setStaffSection('home');
-    if (!user) {
-      setGuestView('overview');
-      setPublicHomeTab('overview');
-    }
-    setMobileSidebarOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleNavigateAuth = (
-    role: UserRole,
-    studentMode: 'login' | 'register' = 'login'
-  ) => {
-    setLoginInitialRole(role);
-    setLoginInitialStudentMode(studentMode);
-    setGuestView('login');
     refreshAuthStatus();
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -171,7 +133,7 @@ export default function App() {
   const viewTransitionKey = initializing
     ? 'loading'
     : !user
-      ? `guest-${guestView}`
+      ? 'login-portal'
       : user.role === 'student'
         ? user.mustChangePassword
           ? 'student-force-password'
@@ -181,123 +143,101 @@ export default function App() {
   return (
     <ThemeProvider>
       <SaveSuccessProvider>
-        <MotionConfig reducedMotion="user">
-          <div className="min-h-screen bg-[#FAF6EE] text-[#23181A] dark:bg-[#16171B] dark:text-[#F2EFEA] transition-colors duration-200">
-            <motion.div
-              key={viewTransitionKey}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {initializing ? (
-                <div className="mx-auto max-w-[1200px] px-6 py-28 text-center space-y-3">
-                  <div className="mx-auto h-10 w-10 rounded-full border-2 border-[#C6922C] border-t-[#7A1629] dark:border-t-[#E8C97A] animate-spin" />
-                  <p className="text-sm text-[#66585B] dark:text-[#A19B91]">
-                    กำลังโหลดระบบ EDU SOCIAL CARE CMRU...
-                  </p>
-                </div>
-              ) : bootError ? (
-                <div className="mx-auto max-w-[640px] px-6 py-24 text-center space-y-4">
-                  <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] dark:border-[#92400E] dark:bg-[#2A2212] p-6 space-y-3">
-                    <p className="font-display text-base font-bold text-[#92400E] dark:text-[#FCD34D]">
-                      การเชื่อมต่อเซิร์ฟเวอร์สะดุดชั่วคราว
+        <ImageLightboxProvider>
+          <MotionConfig reducedMotion="user">
+            <div className="min-h-screen bg-[#F4F8FC] text-[#0F172A] dark:bg-[#0B1120] dark:text-[#F1F5F9] transition-colors duration-200">
+              <motion.div
+                key={viewTransitionKey}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {initializing ? (
+                  <div className="mx-auto max-w-[1200px] px-6 py-28 text-center space-y-3">
+                    <div className="mx-auto h-10 w-10 rounded-full border-2 border-[#7DD3FC] border-t-[#1E3A8A] dark:border-t-[#38BDF8] animate-spin" />
+                    <p className="text-sm text-[#64748B] dark:text-[#94A3B8]">
+                      กำลังโหลดระบบ EDU SOCIAL CARE CMRU...
                     </p>
-                    <p className="text-xs text-[#78350F] dark:text-[#FDE68A]">{bootError}</p>
-                    <button
-                      type="button"
-                      onClick={() => void bootstrapSession()}
-                      className="inline-flex items-center justify-center rounded-xl bg-[#7A1629] px-5 py-2 text-xs font-semibold text-white hover:bg-[#5E1020] dark:bg-[#C6922C] dark:text-[#1D1416] dark:hover:bg-[#DDA83F] transition-colors"
-                    >
-                      เชื่อมต่อใหม่
-                    </button>
                   </div>
-                </div>
-              ) : !user ? (
-                guestView === 'overview' ? (
-                  <PublicHomePortal
-                    activeTab={publicHomeTab}
-                    onSelectTab={setPublicHomeTab}
-                    mobileMenuOpen={mobileSidebarOpen}
-                    onSetMobileMenuOpen={setMobileSidebarOpen}
-                    adminInitialized={adminInitialized}
-                    onNavigateAuth={handleNavigateAuth}
-                  />
-                ) : (
-                  <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#FAF6EE] via-[#FAF6EE] to-[#F4ECDD] dark:from-[#16171B] dark:via-[#16171B] dark:to-[#1C1E24]">
-                    <TopBar
-                      user={null}
-                      guestView="login"
-                      activeNavKey="home"
-                      navItems={[]}
-                      onSelectNav={() => {}}
-                      onGoHome={handleGoHome}
-                      onLogout={handleLogout}
-                      onOpenAuth={() => handleNavigateAuth('student', 'login')}
-                    />
+                ) : bootError ? (
+                  <div className="mx-auto max-w-[640px] px-6 py-24 text-center space-y-4">
+                    <div className="rounded-2xl border border-[#BAE6FD] bg-[#EFF6FF] dark:border-[#1D4ED8] dark:bg-[#172554]/50 p-6 space-y-3">
+                      <p className="font-display text-base font-bold text-[#1E3A8A] dark:text-[#7DD3FC]">
+                        การเชื่อมต่อเซิร์ฟเวอร์สะดุดชั่วคราว
+                      </p>
+                      <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">{bootError}</p>
+                      <button
+                        type="button"
+                        onClick={() => void bootstrapSession()}
+                        className="inline-flex items-center justify-center rounded-xl bg-[#1E3A8A] px-5 py-2 text-xs font-semibold text-white hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] transition-colors"
+                      >
+                        เชื่อมต่อใหม่
+                      </button>
+                    </div>
+                  </div>
+                ) : !user ? (
+                  <div className="min-h-screen flex flex-col bg-[#F4F8FC] dark:bg-[#0B1120]">
                     {authError && (
-                      <div role="alert" className="mx-auto mt-6 w-full max-w-[1360px] px-6">
+                      <div role="alert" className="mx-auto mt-4 w-full max-w-[520px] px-4">
                         <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3A1519] dark:text-[#FCA5A5]">
                           {authError}
                         </div>
                       </div>
                     )}
-                    <div className="flex-1">
+                    <div className="flex-1 flex flex-col">
                       <LoginPortal
                         adminInitialized={adminInitialized}
-                        initialRole={loginInitialRole}
-                        initialStudentMode={loginInitialStudentMode}
-                        onBackToOverview={handleGoHome}
                         onAuthenticated={handleAuthenticated}
                         onAdminInitialized={() => setAdminInitialized(true)}
                       />
                     </div>
                   </div>
-                )
-              ) : user.role === 'student' ? (
-                user.mustChangePassword ? (
-                  <ChangePasswordPanel
-                    mode="forced"
-                    user={user}
-                    onPasswordChanged={handleForcedPasswordChanged}
-                    onLogout={handleLogout}
-                  />
-                ) : studentBundle ? (
-                  <StudentDashboard
-                    bundle={studentBundle}
-                    teacherNames={teacherNames}
-                    activeSection={studentSection}
-                    onSelectSection={(sec) => {
-                      setStudentSection(sec);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onUpdateBundle={(next) => {
-                      setStudentBundle(next);
-                      setUser(next.user);
-                    }}
-                    onLogout={handleLogout}
-                    onDeleteAccount={handleDeleteOwnAccount}
-                    statusBanner={initialPasswordBanner}
-                    onDismissStatusBanner={() => setInitialPasswordBanner(null)}
-                  />
+                ) : user.role === 'student' ? (
+                  user.mustChangePassword ? (
+                    <ChangePasswordPanel
+                      mode="forced"
+                      user={user}
+                      onPasswordChanged={handleForcedPasswordChanged}
+                      onLogout={handleLogout}
+                    />
+                  ) : studentBundle ? (
+                    <StudentDashboard
+                      bundle={studentBundle}
+                      teacherNames={teacherNames}
+                      activeSection={studentSection}
+                      onSelectSection={(sec) => {
+                        setStudentSection(sec);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      onUpdateBundle={(next) => {
+                        setStudentBundle(next);
+                        setUser(next.user);
+                      }}
+                      onLogout={handleLogout}
+                      onDeleteAccount={handleDeleteOwnAccount}
+                      statusBanner={initialPasswordBanner}
+                      onDismissStatusBanner={() => setInitialPasswordBanner(null)}
+                    />
+                  ) : (
+                    <div className="mx-auto max-w-[1200px] px-6 py-28 text-center space-y-3">
+                      <div className="mx-auto h-10 w-10 rounded-full border-2 border-[#7DD3FC] border-t-[#1E3A8A] dark:border-t-[#38BDF8] animate-spin" />
+                      <p className="text-sm text-[#64748B] dark:text-[#94A3B8]">
+                        กำลังโหลดข้อมูลนักศึกษา...
+                      </p>
+                    </div>
+                  )
                 ) : (
-                  <div className="mx-auto max-w-[1200px] px-6 py-28 text-center space-y-3">
-                    <div className="mx-auto h-10 w-10 rounded-full border-2 border-[#C6922C] border-t-[#7A1629] dark:border-t-[#E8C97A] animate-spin" />
-                    <p className="text-sm text-[#66585B] dark:text-[#A19B91]">
-                      กำลังโหลดข้อมูลนักศึกษา...
-                    </p>
-                  </div>
-                )
-              ) : (
-                <StaffDashboard
-                  currentUser={user}
-                  activeSection={staffSection}
-                  onSelectSection={setStaffSection}
-                  onLogout={handleLogout}
-                />
-              )}
-            </motion.div>
-          </div>
-        </MotionConfig>
+                  <StaffDashboard
+                    currentUser={user}
+                    activeSection={staffSection}
+                    onSelectSection={setStaffSection}
+                    onLogout={handleLogout}
+                  />
+                )}
+              </motion.div>
+            </div>
+          </MotionConfig>
+        </ImageLightboxProvider>
       </SaveSuccessProvider>
     </ThemeProvider>
   );

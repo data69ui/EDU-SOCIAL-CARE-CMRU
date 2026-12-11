@@ -9,6 +9,7 @@ import type {
   SemesterType,
   SheetRecordRow,
   StudentFullRecord,
+  StudentStatusColor,
   UploadedFileMeta,
   UserAccount,
   UserRole,
@@ -387,7 +388,10 @@ export function serializeStudentRow(
     phone: basicInfo.phone || '',
     hasStudentLoan: basicInfo.hasStudentLoan || 'ไม่กู้',
     pdpaConsented: Boolean(basicInfo.pdpaConsented),
+    statusColor: basicInfo.statusColor || '',
     profilePhotoUrl: basicInfo.profilePhoto?.driveWebViewLink || basicInfo.profilePhoto?.url || '',
+    idCardDocUrls: formatFileUrlsColumn(basicInfo.idCardDocs),
+    houseRegDocUrls: formatFileUrlsColumn(basicInfo.houseRegDocs),
     housePhotoUrls: formatFileUrlsColumn(basicInfo.housePhotos),
     authProvider: studentUser.authProvider || 'student_id',
     passwordHash: studentUser.passwordHash || '',
@@ -752,7 +756,14 @@ export function hydrateDatabasePayload(
     );
 
     const profilePhotoUrl = String(row.profilePhotoUrl ?? '').trim();
+    const idCardDocUrls = String(row.idCardDocUrls ?? '').trim();
+    const houseRegDocUrls = String(row.houseRegDocUrls ?? '').trim();
     const housePhotoUrls = String(row.housePhotoUrls ?? '').trim();
+    const rawRowColor = String(row.statusColor ?? '').trim().toLowerCase();
+    const fallbackStatusColor: StudentStatusColor | undefined =
+      rawRowColor === 'red' || rawRowColor === 'yellow' || rawRowColor === 'green'
+        ? (rawRowColor as StudentStatusColor)
+        : undefined;
 
     const basicInfo: BasicInfoData = {
       ...baseEmpty,
@@ -775,9 +786,18 @@ export function hydrateDatabasePayload(
         parsedBasic?.pdpaConsented !== undefined
           ? Boolean(parsedBasic.pdpaConsented)
           : asBool(row.pdpaConsented, false),
+      statusColor: parsedBasic?.statusColor || fallbackStatusColor,
       profilePhoto:
         parsedBasic?.profilePhoto ||
         (profilePhotoUrl ? buildFileMetaFromUrl(profilePhotoUrl, 'profile-photo') : null),
+      idCardDocs:
+        Array.isArray(parsedBasic?.idCardDocs) && parsedBasic!.idCardDocs.length > 0
+          ? parsedBasic!.idCardDocs
+          : parseUrlListToMeta(idCardDocUrls, 'id-card'),
+      houseRegDocs:
+        Array.isArray(parsedBasic?.houseRegDocs) && parsedBasic!.houseRegDocs.length > 0
+          ? parsedBasic!.houseRegDocs
+          : parseUrlListToMeta(houseRegDocUrls, 'house-reg'),
       housePhotos:
         Array.isArray(parsedBasic?.housePhotos) && parsedBasic!.housePhotos.length > 0
           ? parsedBasic!.housePhotos

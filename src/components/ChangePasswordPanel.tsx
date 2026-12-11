@@ -111,26 +111,20 @@ export function ChangePasswordPanel({
   const formCard = (
     <section
       aria-label={mode === 'forced' ? 'บังคับเปลี่ยนรหัสผ่านครั้งแรก' : 'เปลี่ยนรหัสผ่าน'}
-      className={`w-full rounded-2xl border bg-white dark:bg-[#22242B] overflow-hidden ${
+      className={`w-full rounded-2xl border bg-white dark:bg-[#111827] overflow-hidden ${
         mode === 'forced'
-          ? 'max-w-lg border-[#D8C6A6] dark:border-[#343842] shadow-2xl'
-          : 'max-w-2xl border-[#DFD1BA] dark:border-[#343842] surface-card'
+          ? 'max-w-lg border-[#DCE6F2] dark:border-[#334155] shadow-2xl'
+          : 'max-w-2xl border-[#DCE6F2] dark:border-[#334155] surface-card'
       }`}
     >
-      <div
-        className={`px-6 py-4 border-b-2 border-[#C6922C] text-white ${
-          mode === 'forced'
-            ? 'bg-gradient-to-r from-[#5B0F1D] via-[#7A1629] to-[#961F36]'
-            : 'bg-gradient-to-r from-[#6B1022] via-[#7A1629] to-[#961F36]'
-        }`}
-      >
+      <div className="px-6 py-4 border-b border-[#38BDF8]/40 text-white bg-gradient-to-r from-[#0F295C] via-[#1E3A8A] to-[#2563EB]">
         <div className="flex items-center gap-2.5">
-          <KeyRound className="h-5 w-5 shrink-0 text-[#F5D98E]" aria-hidden="true" />
+          <KeyRound className="h-5 w-5 shrink-0 text-[#BAE6FD]" aria-hidden="true" />
           <div>
             <h2 className="font-display text-base sm:text-lg font-bold">
               {mode === 'forced' ? 'ตั้งรหัสผ่านใหม่ก่อนเข้าใช้งานระบบ' : 'เปลี่ยนรหัสผ่าน'}
             </h2>
-            <p className="text-xs text-[#F5E7CC] tabular-nums">
+            <p className="text-xs text-sky-100 tabular-nums">
               บัญชีนักศึกษา: {user.studentId || user.username} · {user.fullName}
             </p>
           </div>
@@ -145,10 +139,10 @@ export function ChangePasswordPanel({
           >
             <AlertTriangle className="h-5 w-5 shrink-0 text-[#B45309] dark:text-[#FBBF24] mt-0.5" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="font-display font-bold text-[#7A1629] dark:text-[#FCD34D]">
+              <p className="font-display font-bold text-[#92400E] dark:text-[#FCD34D]">
                 เพื่อความปลอดภัยของบัญชีผู้ใช้งาน กรุณาเปลี่ยนรหัสผ่านก่อนเข้าใช้งานระบบ
               </p>
-              <p className="text-xs text-[#66585B] dark:text-[#E5D3A6] leading-relaxed">
+              <p className="text-xs text-[#78350F] dark:text-[#E5D3A6] leading-relaxed">
                 ไม่สามารถข้ามขั้นตอนนี้ได้ กรุณากรอกรหัสผ่านปัจจุบัน (รหัสผ่านเริ่มต้นคือรหัสนักศึกษา 8 หลักของคุณ)
                 และกำหนดรหัสผ่านใหม่ที่ปลอดภัย
               </p>
@@ -178,10 +172,10 @@ export function ChangePasswordPanel({
         <div className="space-y-4">
           {/* Field 1: Current Password */}
           <div className="space-y-1.5">
-            <label htmlFor="pw-current" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+            <label htmlFor="pw-current" className="block text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9]">
               รหัสผ่านปัจจุบัน *
             </label>
-            <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
+            <div className="flex items-stretch rounded-xl border border-[#CBD5E1] bg-white dark:border-[#334155] dark:bg-[#0F172A] overflow-hidden focus-within:border-[#2563EB] dark:focus-within:border-[#38BDF8] focus-within:ring-2 focus-within:ring-[#2563EB]/15 dark:focus-within:ring-[#38BDF8]/20">
               <input
                 id="pw-current"
                 type={showCurrent ? 'text' : 'password'}
@@ -194,13 +188,13 @@ export function ChangePasswordPanel({
                     ? 'กรอกรหัสผ่านเริ่มต้น (รหัสนักศึกษา 8 หลักของคุณ)'
                     : 'กรอกรหัสผ่านปัจจุบันของคุณ'
                 }
-                className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
+                className="w-full bg-white dark:bg-[#0F172A] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowCurrent((v) => !v)}
                 aria-label={showCurrent ? 'ซ่อนรหัสผ่านปัจจุบัน' : 'แสดงรหัสผ่านปัจจุบัน'}
-                className="px-3 text-[#7A6B6E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A]"
+                className="px-3 text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
               >
                 {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -209,10 +203,10 @@ export function ChangePasswordPanel({
 
           {/* Field 2: New Password */}
           <div className="space-y-1.5">
-            <label htmlFor="pw-new" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+            <label htmlFor="pw-new" className="block text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9]">
               รหัสผ่านใหม่ *
             </label>
-            <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
+            <div className="flex items-stretch rounded-xl border border-[#CBD5E1] bg-white dark:border-[#334155] dark:bg-[#0F172A] overflow-hidden focus-within:border-[#2563EB] dark:focus-within:border-[#38BDF8] focus-within:ring-2 focus-within:ring-[#2563EB]/15 dark:focus-within:ring-[#38BDF8]/20">
               <input
                 id="pw-new"
                 type={showNew ? 'text' : 'password'}
@@ -221,13 +215,13 @@ export function ChangePasswordPanel({
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="อย่างน้อย 10 ตัวอักษร (A-Z, a-z, 0-9)"
-                className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
+                className="w-full bg-white dark:bg-[#0F172A] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowNew((v) => !v)}
                 aria-label={showNew ? 'ซ่อนรหัสผ่านใหม่' : 'แสดงรหัสผ่านใหม่'}
-                className="px-3 text-[#7A6B6E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A]"
+                className="px-3 text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
               >
                 {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -236,10 +230,10 @@ export function ChangePasswordPanel({
 
           {/* Field 3: Confirm New Password */}
           <div className="space-y-1.5">
-            <label htmlFor="pw-confirm" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+            <label htmlFor="pw-confirm" className="block text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#F1F5F9]">
               ยืนยันรหัสผ่านใหม่ *
             </label>
-            <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
+            <div className="flex items-stretch rounded-xl border border-[#CBD5E1] bg-white dark:border-[#334155] dark:bg-[#0F172A] overflow-hidden focus-within:border-[#2563EB] dark:focus-within:border-[#38BDF8] focus-within:ring-2 focus-within:ring-[#2563EB]/15 dark:focus-within:ring-[#38BDF8]/20">
               <input
                 id="pw-confirm"
                 type={showConfirm ? 'text' : 'password'}
@@ -248,13 +242,13 @@ export function ChangePasswordPanel({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="กรอกรหัสผ่านใหม่อีกครั้งให้ตรงกัน"
-                className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
+                className="w-full bg-white dark:bg-[#0F172A] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#94A3B8] dark:placeholder:text-[#64748B] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirm((v) => !v)}
                 aria-label={showConfirm ? 'ซ่อนยืนยันรหัสผ่านใหม่' : 'แสดงยืนยันรหัสผ่านใหม่'}
-                className="px-3 text-[#7A6B6E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A]"
+                className="px-3 text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
               >
                 {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -263,8 +257,8 @@ export function ChangePasswordPanel({
         </div>
 
         {/* Password Security Checklist */}
-        <div className="rounded-xl border border-[#EAE0CE] bg-[#FAF6EE]/80 dark:border-[#343842] dark:bg-[#181A20] p-4 space-y-2">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-[#7A1629] dark:text-[#E8C97A]">
+        <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FC] dark:border-[#334155] dark:bg-[#0F172A] p-4 space-y-2">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-[#1E3A8A] dark:text-[#7DD3FC]">
             <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>เงื่อนไขความปลอดภัยของรหัสผ่านใหม่</span>
           </p>
@@ -275,12 +269,12 @@ export function ChangePasswordPanel({
                 className={`flex items-center gap-1.5 ${
                   req.met
                     ? 'text-[#15803D] dark:text-[#4ADE80] font-medium'
-                    : 'text-[#66585B] dark:text-[#A19B91]'
+                    : 'text-[#64748B] dark:text-[#94A3B8]'
                 }`}
               >
                 <CheckCircle2
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    req.met ? 'text-[#16A34A] dark:text-[#4ADE80]' : 'text-[#C4B7A3] dark:text-[#555B6A]'
+                    req.met ? 'text-[#16A34A] dark:text-[#4ADE80]' : 'text-[#CBD5E1] dark:text-[#475569]'
                   }`}
                   aria-hidden="true"
                 />
@@ -295,7 +289,7 @@ export function ChangePasswordPanel({
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CBB8] bg-white px-4 py-2.5 text-xs sm:text-sm font-medium text-[#5A4B4E] hover:bg-[#FAF6EE] dark:border-[#3A3E4A] dark:bg-[#282B33] dark:text-[#CEC8BE] dark:hover:bg-[#323640] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2.5 text-xs sm:text-sm font-medium text-[#475569] hover:bg-[#F4F8FC] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1] dark:hover:bg-[#334155] transition-colors"
             >
               <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>ออกจากระบบ</span>
@@ -307,7 +301,7 @@ export function ChangePasswordPanel({
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6B1022] via-[#7A1629] to-[#961F36] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:brightness-110 transition-all disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1E3A8A] via-[#2563EB] to-[#0284C7] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:brightness-110 transition-all disabled:opacity-60"
           >
             <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
@@ -329,7 +323,7 @@ export function ChangePasswordPanel({
         role="dialog"
         aria-modal="true"
         aria-label="บังคับเปลี่ยนรหัสผ่านครั้งแรก"
-        className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_15%_12%,rgba(122,22,41,0.12),transparent_42%),radial-gradient(circle_at_85%_18%,rgba(198,146,44,0.16),transparent_44%)] bg-[#FAF6EE] dark:bg-[#16171B] p-4 sm:p-6"
+        className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_15%_12%,rgba(37,99,235,0.12),transparent_42%),radial-gradient(circle_at_85%_18%,rgba(56,189,248,0.16),transparent_44%)] bg-[#F4F8FC] dark:bg-[#0B1120] p-4 sm:p-6"
       >
         {formCard}
       </div>

@@ -1,21 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
   GraduationCap,
-  Hash,
-  HelpCircle,
-  KeyRound,
-  LayoutDashboard,
   LogIn,
   RefreshCw,
   ShieldCheck,
-  User,
-  UserCheck,
-  UserCog,
   UserPlus,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { ThemeToggleButton } from '../contexts/ThemeContext';
 import { api } from '../services/api';
 import type { AcademicYear, UserAccount, UserRole, YearLevel } from '../types/scholarship';
 import {
@@ -34,7 +30,6 @@ interface LoginPortalProps {
   adminInitialized: boolean;
   initialRole?: UserRole;
   initialStudentMode?: 'login' | 'register';
-  onBackToOverview?: () => void;
   onAuthenticated: (user: UserAccount) => void;
   onAdminInitialized: () => void;
 }
@@ -43,7 +38,6 @@ export function LoginPortal({
   adminInitialized,
   initialRole = 'student',
   initialStudentMode = 'login',
-  onBackToOverview,
   onAuthenticated,
   onAdminInitialized,
 }: LoginPortalProps) {
@@ -52,13 +46,15 @@ export function LoginPortal({
   const [loading, setLoading] = useState(false);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
 
-  // Student states (Student ID + Password)
+  // Student 2-step login states (Step 1: Student ID -> Step 2: Password)
   const [studentMode, setStudentMode] = useState<'login' | 'register'>(
     initialStudentMode
   );
+  const [studentStep, setStudentStep] = useState<'id' | 'password'>('id');
   const [studentIdInput, setStudentIdInput] = useState('');
   const [studentPasswordInput, setStudentPasswordInput] = useState('');
   const [showStudentPassword, setShowStudentPassword] = useState(false);
+  const studentPasswordRef = useRef<HTMLInputElement>(null);
 
   // Student registration states
   const [regStudentId, setRegStudentId] = useState('');
@@ -95,6 +91,7 @@ export function LoginPortal({
     if (initialStudentMode) {
       setStudentMode(initialStudentMode);
     }
+    setStudentStep('id');
     setError(null);
     setShowForgotHelp(false);
     refreshCaptcha();
@@ -114,12 +111,29 @@ export function LoginPortal({
     return true;
   };
 
+  const handleStudentIdNext = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const check = validateStudentId(studentIdInput);
+    if (!check.valid) {
+      setError(check.error || 'กรุณากรอกรหัสนักศึกษา 8 หลักให้ถูกต้อง');
+      return;
+    }
+    setStudentIdInput(check.normalized);
+    setStudentStep('password');
+    setShowForgotHelp(false);
+    window.setTimeout(() => {
+      studentPasswordRef.current?.focus();
+    }, 60);
+  };
+
   const handleStudentLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     const check = validateStudentId(studentIdInput);
     if (!check.valid) {
       setError(check.error || 'กรุณากรอกรหัสนักศึกษาให้ถูกต้อง');
+      setStudentStep('id');
       return;
     }
     if (!studentPasswordInput) {
@@ -251,86 +265,39 @@ export function LoginPortal({
   };
 
   const roleTabs = [
-    { key: 'student' as const, label: 'นักศึกษา', icon: GraduationCap },
-    { key: 'teacher' as const, label: 'อาจารย์', icon: UserCog },
-    { key: 'admin' as const, label: 'ผู้ดูแลระบบ', icon: ShieldCheck },
+    { key: 'student' as const, label: 'นักศึกษา' },
+    { key: 'teacher' as const, label: 'อาจารย์' },
+    { key: 'admin' as const, label: 'ADMIN' },
   ];
 
-  const getCardHeaderMeta = () => {
-    if (activeRole === 'student') {
-      if (studentMode === 'register') {
-        return {
-          title: 'สมัครสมาชิกนักศึกษา (รหัสนักศึกษา)',
-          icon: UserPlus,
-          gradient: 'from-[#0F5132] via-[#157347] to-[#198754]',
-        };
-      }
-      return {
-        title: 'เข้าสู่ระบบนักศึกษา (รหัสนักศึกษา & รหัสผ่าน)',
-        icon: GraduationCap,
-        gradient: 'from-[#5B0F1D] via-[#7A1629] to-[#961F36]',
-      };
-    }
-
-    if (activeRole === 'teacher') {
-      if (teacherMode === 'register') {
-        return {
-          title: 'สมัครสมาชิก (อาจารย์ประจำสาขา)',
-          icon: UserPlus,
-          gradient: 'from-[#0F5132] via-[#157347] to-[#198754]',
-        };
-      }
-      return {
-        title: 'เข้าสู่ระบบ (อาจารย์ประจำสาขา)',
-        icon: UserCog,
-        gradient: 'from-[#5B0F1D] via-[#7A1629] to-[#961F36]',
-      };
-    }
-
-    if (!adminInitialized) {
-      return {
-        title: 'เปิดระบบครั้งแรก (ผู้ดูแลระบบ)',
-        icon: ShieldCheck,
-        gradient: 'from-[#7A4F0B] via-[#A16B14] to-[#C6922C]',
-      };
-    }
-
-    return {
-      title: 'เข้าสู่ระบบ (ผู้ดูแลระบบ)',
-      icon: ShieldCheck,
-      gradient: 'from-[#4A0B17] via-[#6B1022] to-[#87182E]',
-    };
-  };
-
-  const headerMeta = getCardHeaderMeta();
-  const HeaderIcon = headerMeta.icon;
+  const inputClass =
+    'w-full rounded-2xl border border-[#DCE6F2] bg-[#F8FAFC] px-4 py-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-all focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15 dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:placeholder:text-[#64748B] dark:focus:border-[#38BDF8] dark:focus:bg-[#0F172A]';
 
   const renderVerificationChallenge = () => (
     <div className="space-y-2">
-      <label htmlFor="login-captcha-input" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
-        รหัสยืนยันตัวตน
-      </label>
-      <div className="flex items-center gap-3">
-        <div
-          aria-label={`รหัสยืนยันตัวตน ${captchaCode}`}
-          className="inline-flex min-w-[116px] items-center justify-center rounded-xl border border-[#DFC9A1] bg-gradient-to-br from-[#FBF5E8] via-[#F2E5CB] to-[#EAD7B2] dark:border-[#4A4E5D] dark:from-[#282B34] dark:via-[#22252E] dark:to-[#1D2028] px-4 py-2 font-mono text-lg font-bold tracking-[0.26em] text-[#5B0F1D] dark:text-[#E8C97A] italic select-none shadow-2xs tabular-nums"
+      <div className="flex items-center justify-between">
+        <label
+          htmlFor="login-captcha-input"
+          className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
         >
-          {captchaCode}
-        </div>
+          รหัสยืนยันตัวตน 5 หลัก
+        </label>
         <button
           type="button"
           onClick={refreshCaptcha}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2D4BC] bg-[#FAF6EE] px-3 py-2 text-xs font-medium text-[#5A4B4E] hover:border-[#C6922C] hover:text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#282B33] dark:text-[#CEC8BE] dark:hover:border-[#E8C97A] dark:hover:text-[#E8C97A] transition-colors"
-          title="สุ่มรหัสยืนยันตัวตนใหม่"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:underline dark:text-[#60A5FA]"
         >
-          <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>ตัวเลข 5 หลัก</span>
+          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+          <span>สุ่มเลขใหม่</span>
         </button>
       </div>
-      <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-        <span className="flex w-11 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-          <Hash className="h-4 w-4" aria-hidden="true" />
-        </span>
+      <div className="flex items-center gap-2.5">
+        <div
+          aria-label={`รหัสยืนยันตัวตน ${captchaCode}`}
+          className="inline-flex min-w-[108px] items-center justify-center rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] dark:border-[#334155] dark:bg-[#1E293B] px-3.5 py-2.5 font-mono text-base font-bold tracking-[0.24em] text-[#1E3A8A] dark:text-[#7DD3FC] italic select-none tabular-nums"
+        >
+          {captchaCode}
+        </div>
         <input
           id="login-captcha-input"
           type="text"
@@ -339,57 +306,47 @@ export function LoginPortal({
           required
           value={captchaInput}
           onChange={(e) => setCaptchaInput(e.target.value.replace(/\D/g, '').slice(0, 5))}
-          placeholder="ป้อนตัวเลขที่เห็นในภาพ"
-          className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none tabular-nums"
+          placeholder="ป้อนตัวเลข 5 หลัก"
+          className={`${inputClass} tabular-nums`}
         />
       </div>
     </div>
   );
 
   return (
-    <main className="relative min-h-[calc(100vh-132px)] flex flex-col items-center justify-center px-4 py-4 sm:py-6 overflow-hidden bg-[radial-gradient(circle_at_15%_12%,rgba(122,22,41,0.10),transparent_40%),radial-gradient(circle_at_85%_18%,rgba(198,146,44,0.14),transparent_42%),radial-gradient(circle_at_50%_92%,rgba(22,163,74,0.06),transparent_45%)] dark:bg-[radial-gradient(circle_at_15%_12%,rgba(122,22,41,0.25),transparent_42%),radial-gradient(circle_at_85%_18%,rgba(198,146,44,0.12),transparent_42%)]">
-      {/* Top Brand Lockup */}
-      <div className="w-full max-w-[460px] text-center space-y-1.5 mb-3">
-        <div className="inline-flex items-center justify-center rounded-2xl border border-[#DFD1BA] dark:border-[#3A3E4A] bg-white px-3.5 py-1 shadow-sm">
-          <img
-            src="/assets/aistudio/image_7437b452.png"
-            alt="ตราสัญลักษณ์สาขาวิชาสังคมศึกษา CMRU"
-            referrerPolicy="no-referrer"
-            className="h-9 sm:h-10 w-auto object-contain"
-          />
-        </div>
-        <div className="space-y-0.5">
-          <h1 className="font-display text-lg font-bold tracking-tight text-[#6B1022] dark:text-[#E8C97A]">
-            ระบบงานทุนการศึกษา &amp; กยศ.
-          </h1>
-          <p className="text-xs text-[#5A4B4E] dark:text-[#A19B91]">
-            สาขาวิชาสังคมศึกษา คณะครุศาสตร์ มหาวิทยาลัยราชภัฏเชียงใหม่
-          </p>
-        </div>
-        <div className="mx-auto h-[3px] w-16 rounded-full bg-gradient-to-r from-[#7A1629] via-[#C6922C] to-[#7A1629]" />
+    <main className="relative min-h-screen flex flex-col justify-between px-4 py-6 sm:py-8 overflow-x-hidden bg-[#F4F8FC] bg-[radial-gradient(circle_at_50%_35%,rgba(59,130,246,0.12),rgba(147,197,253,0.06)_40%,transparent_72%)] dark:bg-[#0B1120] dark:bg-[radial-gradient(circle_at_50%_35%,rgba(37,99,235,0.18),transparent_68%)]">
+      {/* Top-Right Minimal Floating Controls */}
+      <div className="mx-auto flex w-full max-w-[1320px] items-center justify-end gap-2.5">
+        <ThemeToggleButton variant="pill" className="rounded-full shadow-2xs" />
       </div>
 
-      {/* Centered Authentication Card */}
-      <section className="w-full max-w-[460px] rounded-2xl border border-[#DFD1BA] bg-white dark:border-[#343842] dark:bg-[#22242B] shadow-xl shadow-[#7A1629]/10 dark:shadow-black/50 overflow-hidden">
-        {/* Colored Card Header Bar */}
-        <div
-          className={`bg-gradient-to-r ${headerMeta.gradient} border-b-2 border-[#C6922C] px-5 py-3 text-white transition-all duration-300`}
-        >
-          <div className="flex items-center justify-center gap-2.5 text-center">
-            <HeaderIcon className="h-5 w-5 shrink-0 text-[#F5D98E]" aria-hidden="true" />
-            <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight">
-              {headerMeta.title}
-            </h2>
-          </div>
+      {/* Center Stage: Circular Crest + Title + Clean White Card */}
+      <div className="mx-auto my-auto w-full max-w-[432px] py-6 flex flex-col items-center">
+        {/* Circular Elevated Emblem */}
+        <div className="mb-4 flex h-24 w-24 items-center justify-center rounded-full border border-[#DCE6F2]/90 dark:border-[#334155] bg-white p-2.5 shadow-[0_12px_32px_rgba(30,58,138,0.10)] dark:shadow-black/40">
+          <img
+            src="/assets/aistudio/image_7437b452.png"
+            alt="ตราสัญลักษณ์ EDU SOCIAL CARE CMRU"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-contain rounded-full"
+          />
         </div>
 
-        {/* Card Body */}
-        <div className="p-5 sm:p-6 space-y-4">
+        {/* Brand Title & Subtitle */}
+        <div className="text-center space-y-1 mb-6">
+          <h1 className="font-display text-xl sm:text-[22px] font-bold tracking-tight text-[#0F172A] dark:text-[#F1F5F9]">
+            ระบบทุนการศึกษา สาขาวิชาสังคมศึกษา
+          </h1>
+          <p className="text-sm font-medium text-[#2563EB] dark:text-[#60A5FA]">
+            มหาวิทยาลัยราชภัฏเชียงใหม่
+          </p>
+        </div>
+
+        {/* Clean White Minimalist Card */}
+        <section className="w-full rounded-[24px] border border-[#DCE6F2]/90 bg-white dark:border-[#1E293B] dark:bg-[#111827] p-6 sm:p-7 shadow-[0_18px_50px_rgba(30,58,138,0.08)] dark:shadow-black/50 space-y-5">
           {!adminInitialized && activeRole !== 'admin' && (
-            <div className="rounded-xl border border-[#C6922C]/70 bg-[#FDF8EC] dark:border-[#8D6B2A] dark:bg-[#2A2316] px-4 py-3 text-xs text-[#5C410A] dark:text-[#F2D590]">
-              <p className="font-display font-semibold text-[#7A1629] dark:text-[#E8C97A]">
-                เปิดใช้งานระบบครั้งแรก: กรุณาลงทะเบียนผู้ดูแลระบบก่อน
-              </p>
+            <div className="rounded-2xl border border-[#BAE6FD] bg-[#EFF6FF] dark:border-[#1D4ED8] dark:bg-[#172554]/50 px-4 py-3 text-xs text-[#1E3A8A] dark:text-[#BAE6FD]">
+              <p className="font-semibold">เปิดใช้งานระบบครั้งแรก: กรุณาตั้งค่าผู้ดูแลระบบ</p>
               <p className="mt-0.5 leading-relaxed">
                 เลือกแท็บ{' '}
                 <button
@@ -398,23 +355,22 @@ export function LoginPortal({
                     setActiveRole('admin');
                     setError(null);
                   }}
-                  className="font-semibold underline text-[#7A1629] dark:text-[#F5D98E]"
+                  className="font-semibold underline text-[#2563EB] dark:text-[#7DD3FC]"
                 >
-                  ผู้ดูแลระบบ
+                  ADMIN
                 </button>{' '}
                 เพื่อสร้างบัญชีผู้ดูแลระบบคนแรก
               </p>
             </div>
           )}
 
-          {/* 3-Role Segmented Selector */}
+          {/* Soft Rounded Segmented Tab Bar */}
           <div
             role="tablist"
             aria-label="ประเภทผู้ใช้งาน"
-            className="grid grid-cols-3 gap-1 rounded-xl border border-[#E8DBC6] bg-[#F4ECE0] dark:border-[#343842] dark:bg-[#181A20] p-1"
+            className="grid grid-cols-3 gap-1 rounded-full bg-[#F1F5F9] dark:bg-[#0B1120] p-1"
           >
             {roleTabs.map((tab) => {
-              const Icon = tab.icon;
               const selected = activeRole === tab.key;
               return (
                 <button
@@ -428,20 +384,19 @@ export function LoginPortal({
                     setShowForgotHelp(false);
                     refreshCaptcha();
                   }}
-                  className={`relative inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
+                  className={`relative rounded-full py-2 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
                     selected
-                      ? 'text-white'
-                      : 'text-[#5A4B4E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#F2EFEA]'
+                      ? 'text-[#1E3A8A] dark:text-[#7DD3FC] font-semibold'
+                      : 'text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F1F5F9]'
                   }`}
                 >
                   {selected && (
                     <motion.span
                       layoutId="login-role-pill"
                       transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                      className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#7A1629] to-[#961F36] dark:from-[#86192F] dark:to-[#661021] shadow-xs"
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#1E293B] shadow-xs"
                     />
                   )}
-                  <Icon className="relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
                   <span className="relative z-10">{tab.label}</span>
                 </button>
               );
@@ -453,25 +408,40 @@ export function LoginPortal({
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               role="alert"
-              className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-3 text-xs sm:text-sm text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3A1519] dark:text-[#FCA5A5]"
+              className="rounded-2xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2.5 text-xs text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#3A1519] dark:text-[#FCA5A5]"
             >
               {error}
             </motion.div>
           )}
 
-          {/* Role 1: Student (Student ID + Password) */}
+          {/* Role 1: Student */}
           {activeRole === 'student' && (
             <div className="space-y-4">
               {studentMode === 'login' ? (
-                <form onSubmit={handleStudentLogin} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="stu-login-id" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                      ชื่อผู้ใช้งาน (รหัสนักศึกษา) *
-                    </label>
-                    <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-                      <span className="flex w-11 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                        <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                      </span>
+                studentStep === 'id' ? (
+                  <form onSubmit={handleStudentIdNext} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="stu-login-id"
+                          className="text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                        >
+                          รหัสนักศึกษา
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentMode('register');
+                            if (studentIdInput.trim() && !regStudentId.trim()) {
+                              setRegStudentId(studentIdInput.trim());
+                            }
+                            setError(null);
+                          }}
+                          className="text-xs font-medium text-[#2563EB] hover:underline dark:text-[#60A5FA]"
+                        >
+                          สมัครสมาชิกใหม่
+                        </button>
+                      </div>
                       <input
                         id="stu-login-id"
                         type="text"
@@ -480,128 +450,166 @@ export function LoginPortal({
                         required
                         autoComplete="username"
                         value={studentIdInput}
-                        onChange={(e) => setStudentIdInput(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                        placeholder="กรอกรหัสนักศึกษา 8 หลัก (เช่น 69xxxxxx)"
-                        className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none tabular-nums"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label htmlFor="stu-login-password" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                      รหัสผ่าน (Password) *
-                    </label>
-                    <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-                      <span className="flex w-11 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                        <KeyRound className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <input
-                        id="stu-login-password"
-                        type={showStudentPassword ? 'text' : 'password'}
-                        required
-                        autoComplete="current-password"
-                        value={studentPasswordInput}
-                        onChange={(e) => setStudentPasswordInput(e.target.value)}
-                        placeholder="เข้าใช้งานครั้งแรกใช้รหัสนักศึกษา 8 หลัก"
-                        className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowStudentPassword((v) => !v)}
-                        aria-label={showStudentPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                        className="px-3 text-[#7A6B6E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A]"
-                      >
-                        {showStudentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-[#66585B] dark:text-[#A19B91]">
-                      รหัสผ่านเริ่มต้นสำหรับนักศึกษาใหม่คือ{' '}
-                      <span className="font-semibold text-[#7A1629] dark:text-[#E8C97A]">
-                        รหัสนักศึกษา 8 หลัก
-                      </span>{' '}
-                      (เช่น 69xxxxxx)
-                    </p>
-                  </div>
-
-                  <div className="space-y-2.5 pt-1">
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6B1022] via-[#7A1629] to-[#961F36] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-60"
-                    >
-                      <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        {loading ? 'กำลังตรวจสอบข้อมูลเข้าสู่ระบบ...' : 'เข้าสู่ระบบนักศึกษา'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStudentMode('register');
-                        if (studentIdInput.trim() && !regStudentId.trim()) {
-                          setRegStudentId(studentIdInput.trim());
+                        onChange={(e) =>
+                          setStudentIdInput(e.target.value.replace(/\D/g, '').slice(0, 8))
                         }
-                        setError(null);
-                      }}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#16A34A] bg-white px-4 py-2.5 text-sm font-semibold text-[#15803D] hover:bg-[#ECFDF5] dark:border-[#22C55E] dark:bg-[#192820] dark:text-[#4ADE80] dark:hover:bg-[#1F352A] active:scale-[0.99] transition-all"
-                    >
-                      <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>สมัครสมาชิกด้วยรหัสนักศึกษา</span>
-                    </button>
+                        placeholder="กรอกรหัสนักศึกษา"
+                        className={`${inputClass} tabular-nums`}
+                      />
+                    </div>
 
-                    <div className="text-center pt-0.5">
+                    <div className="flex items-center justify-between pt-1">
                       <button
                         type="button"
                         onClick={() => setShowForgotHelp((v) => !v)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#5A4B4E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A] hover:underline"
+                        className="text-xs font-medium text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
                       >
-                        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>ลืมรหัสผ่าน?</span>
+                        ลืมรหัสผ่าน?
+                      </button>
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.98] transition-all"
+                      >
+                        <span>ถัดไป</span>
+                        <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                       </button>
                     </div>
 
                     {showForgotHelp && (
-                      <div className="rounded-xl border border-[#DFC9A1] bg-[#FDF8EC] dark:border-[#8D6B2A] dark:bg-[#2A2316] p-3 text-xs text-[#5C410A] dark:text-[#F2D590] leading-relaxed">
-                        หากลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบหรืออาจารย์ผู้รับผิดชอบงานทุนการศึกษาเพื่อดำเนินการรีเซ็ตรหัสผ่าน
-                        เมื่อรีเซ็ตแล้ว ระบบจะให้ตั้งรหัสผ่านใหม่ทันทีเมื่อเข้าสู่ระบบครั้งถัดไป
+                      <div className="rounded-2xl border border-[#BAE6FD] bg-[#EFF6FF] dark:border-[#1D4ED8] dark:bg-[#172554]/50 p-3 text-xs text-[#1E3A8A] dark:text-[#BAE6FD] leading-relaxed">
+                        เข้าใช้งานครั้งแรกใช้รหัสผ่านเป็น <strong>รหัสนักศึกษา 8 หลัก</strong> หากลืมรหัสผ่านกรุณาติดต่อผู้ดูแลระบบหรืออาจารย์ประจำสาขาเพื่อรีเซ็ตรหัสผ่าน
                       </div>
                     )}
-                  </div>
-                </form>
+
+                    <div className="border-t border-[#E2E8F0] dark:border-[#1E293B] pt-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudentMode('register');
+                          if (studentIdInput.trim() && !regStudentId.trim()) {
+                            setRegStudentId(studentIdInput.trim());
+                          }
+                          setError(null);
+                        }}
+                        className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-[#DCE6F2] bg-white px-4 py-2.5 text-sm font-medium text-[#0F172A] hover:bg-[#F4F8FC] dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors"
+                      >
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#1E3A8A] dark:bg-[#2563EB] text-white">
+                          <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        <span>สมัครสมาชิกด้วยรหัสนักศึกษา</span>
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={handleStudentLogin} className="space-y-4">
+                    <div className="flex items-center justify-between rounded-2xl border border-[#DCE6F2] bg-[#F4F8FC] dark:border-[#334155] dark:bg-[#0F172A] px-3.5 py-2.5 text-xs">
+                      <div className="flex items-center gap-2 text-[#0F172A] dark:text-[#F1F5F9]">
+                        <GraduationCap className="h-4 w-4 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
+                        <span>
+                          รหัสนักศึกษา: <strong className="tabular-nums">{studentIdInput}</strong>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudentStep('id');
+                          setError(null);
+                        }}
+                        className="font-medium text-[#2563EB] hover:underline dark:text-[#60A5FA]"
+                      >
+                        เปลี่ยนรหัส
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="stu-login-password"
+                        className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                      >
+                        รหัสผ่าน
+                      </label>
+                      <div className="relative">
+                        <input
+                          ref={studentPasswordRef}
+                          id="stu-login-password"
+                          type={showStudentPassword ? 'text' : 'password'}
+                          required
+                          autoComplete="current-password"
+                          value={studentPasswordInput}
+                          onChange={(e) => setStudentPasswordInput(e.target.value)}
+                          placeholder="ครั้งแรกใช้รหัสนักศึกษา 8 หลัก"
+                          className={`${inputClass} pr-11`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowStudentPassword((v) => !v)}
+                          aria-label={showStudentPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
+                        >
+                          {showStudentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                        เข้าใช้งานครั้งแรกใช้รหัสผ่านเป็นรหัสนักศึกษา 8 หลัก
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudentStep('id');
+                          setError(null);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>ย้อนกลับ</span>
+                      </button>
+
+                      <button
+                        type="submit"
+                        disabled={loading}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60"
+                      >
+                        <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{loading ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบ'}</span>
+                      </button>
+                    </div>
+                  </form>
+                )
               ) : (
                 <form onSubmit={handleStudentRegister} className="space-y-3.5">
-                  <div className="rounded-xl border border-[#DFC9A1] bg-[#FDF8EC] dark:border-[#8D6B2A] dark:bg-[#2A2316] px-3.5 py-2.5 text-xs text-[#5C410A] dark:text-[#F2D590] leading-relaxed">
-                    ระบบจะสร้างบัญชีด้วยรหัสนักศึกษา 8 หลัก และกำหนดรหัสผ่านเริ่มต้นอัตโนมัติเป็น{' '}
-                    <span className="font-semibold text-[#7A1629] dark:text-[#E8C97A]">รหัสนักศึกษาของคุณ</span>{' '}
-                    จากนั้นบังคับตั้งรหัสผ่านใหม่ที่ปลอดภัยทันทีเมื่อเข้าสู่ระบบ
+                  <div className="rounded-2xl border border-[#BAE6FD] bg-[#EFF6FF] dark:border-[#1D4ED8] dark:bg-[#172554]/50 px-3.5 py-2.5 text-xs text-[#1E3A8A] dark:text-[#BAE6FD] leading-relaxed">
+                    ระบบจะสร้างบัญชีด้วยรหัสนักศึกษา 8 หลัก (รหัสผ่านเริ่มต้นคือรหัสนักศึกษาของคุณ) และให้ตั้งรหัสผ่านใหม่ทันทีเมื่อเข้าสู่ระบบ
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="stu-reg-id" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="stu-reg-id"
+                      className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                    >
                       รหัสนักศึกษา 8 หลัก *
                     </label>
-                    <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#15803D] dark:focus-within:border-[#4ADE80] focus-within:ring-2 focus-within:ring-[#15803D]/15">
-                      <span className="flex w-11 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#15803D] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#4ADE80]">
-                        <GraduationCap className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <input
-                        id="stu-reg-id"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={8}
-                        required
-                        value={regStudentId}
-                        onChange={(e) => setRegStudentId(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                        placeholder="กรอกรหัสนักศึกษา 8 หลัก (เช่น 69xxxxxx)"
-                        className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none tabular-nums"
-                      />
-                    </div>
+                    <input
+                      id="stu-reg-id"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={8}
+                      required
+                      value={regStudentId}
+                      onChange={(e) => setRegStudentId(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                      placeholder="เช่น 69xxxxxx"
+                      className={`${inputClass} tabular-nums`}
+                    />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="stu-reg-name" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                      ชื่อ-นามสกุล (ไม่บังคับ กรอกเพิ่มทีหลังได้)
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="stu-reg-name"
+                      className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                    >
+                      ชื่อ-นามสกุล (ไม่บังคับ)
                     </label>
                     <input
                       id="stu-reg-name"
@@ -609,20 +617,23 @@ export function LoginPortal({
                       value={regFullName}
                       onChange={(e) => setRegFullName(e.target.value)}
                       placeholder="เช่น นางสาวกานดา ใจดี"
-                      className="w-full rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] px-3.5 py-2 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:border-[#15803D] focus:outline-none"
+                      className={inputClass}
                     />
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <label htmlFor="stu-reg-year-level" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="stu-reg-year-level"
+                        className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                      >
                         ชั้นปีที่กำลังศึกษา
                       </label>
                       <select
                         id="stu-reg-year-level"
                         value={regYearLevel}
                         onChange={(e) => setRegYearLevel(e.target.value as YearLevel)}
-                        className="w-full rounded-xl border border-[#D8CBB8] bg-[#FAF6EE] dark:border-[#434856] dark:bg-[#1A1C21] px-3 py-2 text-sm text-[#23181A] dark:text-[#F2EFEA] focus:border-[#15803D] focus:outline-none"
+                        className={inputClass}
                       >
                         {YEAR_LEVELS.map((lvl) => (
                           <option key={lvl} value={lvl}>
@@ -631,15 +642,18 @@ export function LoginPortal({
                         ))}
                       </select>
                     </div>
-                    <div className="space-y-1.5">
-                      <label htmlFor="stu-reg-academic-year" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="stu-reg-academic-year"
+                        className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                      >
                         ปีการศึกษา
                       </label>
                       <select
                         id="stu-reg-academic-year"
                         value={regAcademicYear}
                         onChange={(e) => setRegAcademicYear(e.target.value as AcademicYear)}
-                        className="w-full rounded-xl border border-[#D8CBB8] bg-[#FAF6EE] dark:border-[#434856] dark:bg-[#1A1C21] px-3 py-2 text-sm text-[#23181A] dark:text-[#F2EFEA] focus:border-[#15803D] focus:outline-none"
+                        className={inputClass}
                       >
                         {ACADEMIC_YEARS.map((yr) => (
                           <option key={yr} value={yr}>
@@ -650,27 +664,26 @@ export function LoginPortal({
                     </div>
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0F5132] via-[#157347] to-[#198754] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-60"
-                  >
-                    <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>
-                      {loading ? 'กำลังลงทะเบียนนักศึกษา...' : 'สมัครสมาชิกด้วยรหัสนักศึกษา'}
-                    </span>
-                  </button>
-
-                  <div className="text-center">
+                  <div className="flex items-center justify-between pt-1">
                     <button
                       type="button"
                       onClick={() => {
                         setStudentMode('login');
                         setError(null);
                       }}
-                      className="text-xs font-medium text-[#5A4B4E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
                     >
-                      มีบัญชีแล้ว? กลับไปเข้าสู่ระบบ
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>กลับไปเข้าสู่ระบบ</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60"
+                    >
+                      <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{loading ? 'กำลังลงทะเบียน...' : 'สมัครสมาชิก'}</span>
                     </button>
                   </div>
                 </form>
@@ -682,54 +695,50 @@ export function LoginPortal({
           {activeRole === 'teacher' && (
             <form onSubmit={handleTeacherSubmit} className="space-y-4">
               {teacherMode === 'register' && (
-                <div className="space-y-1.5">
-                  <label htmlFor="t-fullname" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="t-fullname"
+                    className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                  >
                     ชื่อ-นามสกุลอาจารย์
                   </label>
-                  <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#15803D] focus-within:ring-2 focus-within:ring-[#15803D]/15">
-                    <span className="flex w-11 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#15803D] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#4ADE80]">
-                      <UserCheck className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <input
-                      id="t-fullname"
-                      type="text"
-                      value={teacherFullName}
-                      onChange={(e) => setTeacherFullName(e.target.value)}
-                      placeholder="เช่น อ.ดร.สุภาพร วงศ์ล้านนา"
-                      className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
-                    />
-                  </div>
+                  <input
+                    id="t-fullname"
+                    type="text"
+                    value={teacherFullName}
+                    onChange={(e) => setTeacherFullName(e.target.value)}
+                    placeholder="เช่น อ.ดร.สุภาพร วงศ์ล้านนา"
+                    className={inputClass}
+                  />
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <label htmlFor="t-user" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                  ชื่อผู้ใช้งาน (Username)
+              <div className="space-y-1">
+                <label
+                  htmlFor="t-user"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
+                  ชื่อผู้ใช้งาน (อาจารย์)
                 </label>
-                <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-                  <span className="flex w-11 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                    <User className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <input
-                    id="t-user"
-                    type="text"
-                    required
-                    value={teacherUsername}
-                    onChange={(e) => setTeacherUsername(e.target.value)}
-                    placeholder="กรอกชื่อผู้ใช้งาน เช่น ajarn.somchai"
-                    className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
-                  />
-                </div>
+                <input
+                  id="t-user"
+                  type="text"
+                  required
+                  value={teacherUsername}
+                  onChange={(e) => setTeacherUsername(e.target.value)}
+                  placeholder="กรอกชื่อผู้ใช้งาน เช่น ajarn.somchai"
+                  className={inputClass}
+                />
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="t-pass" className="block text-xs sm:text-sm font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                  รหัสผ่าน (Password)
+              <div className="space-y-1">
+                <label
+                  htmlFor="t-pass"
+                  className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                >
+                  รหัสผ่าน
                 </label>
-                <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-                  <span className="flex w-11 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                    <KeyRound className="h-4 w-4" aria-hidden="true" />
-                  </span>
+                <div className="relative">
                   <input
                     id="t-pass"
                     type={showTeacherPassword ? 'text' : 'password'}
@@ -741,13 +750,13 @@ export function LoginPortal({
                         ? 'อย่างน้อย 8 ตัวอักษร (ตัวอักษรและตัวเลข)'
                         : 'กรอกรหัสผ่าน'
                     }
-                    className="w-full bg-white dark:bg-[#1A1C21] px-3.5 py-2.5 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
+                    className={`${inputClass} pr-11`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowTeacherPassword((v) => !v)}
                     aria-label={showTeacherPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                    className="px-3 text-[#7A6B6E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A]"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
                   >
                     {showTeacherPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -756,15 +765,18 @@ export function LoginPortal({
 
               {teacherMode === 'login' && renderVerificationChallenge()}
 
-              <div className="space-y-2.5 pt-1">
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowForgotHelp((v) => !v)}
+                  className="text-xs font-medium text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
+                >
+                  ลืมรหัสผ่าน?
+                </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-60 ${
-                    teacherMode === 'register'
-                      ? 'bg-gradient-to-r from-[#0F5132] via-[#157347] to-[#198754]'
-                      : 'bg-gradient-to-r from-[#6B1022] via-[#7A1629] to-[#961F36]'
-                  }`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60"
                 >
                   {teacherMode === 'register' ? (
                     <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -775,38 +787,29 @@ export function LoginPortal({
                     {loading
                       ? 'กำลังดำเนินการ...'
                       : teacherMode === 'register'
-                        ? 'สมัครสมาชิกอาจารย์และเข้าสู่ระบบ'
+                        ? 'สมัครสมาชิกอาจารย์'
                         : 'เข้าสู่ระบบ'}
                   </span>
                 </button>
+              </div>
 
-                {teacherMode === 'login' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTeacherMode('register');
-                      setError(null);
-                    }}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#16A34A] bg-white px-4 py-2.5 text-sm font-semibold text-[#15803D] hover:bg-[#ECFDF5] dark:border-[#22C55E] dark:bg-[#192820] dark:text-[#4ADE80] dark:hover:bg-[#1F352A] transition-all"
-                  >
-                    <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>สมัครสมาชิก (อาจารย์ประจำสาขา)</span>
-                  </button>
-                ) : (
-                  <div className="text-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTeacherMode('login');
-                        setError(null);
-                        refreshCaptcha();
-                      }}
-                      className="text-xs font-medium text-[#5A4B4E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A] hover:underline"
-                    >
-                      มีบัญชีแล้ว? กลับไปเข้าสู่ระบบอาจารย์
-                    </button>
-                  </div>
-                )}
+              <div className="border-t border-[#E2E8F0] dark:border-[#1E293B] pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTeacherMode((m) => (m === 'login' ? 'register' : 'login'));
+                    setError(null);
+                    refreshCaptcha();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#DCE6F2] bg-white px-4 py-2.5 text-sm font-medium text-[#0F172A] hover:bg-[#F4F8FC] dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors"
+                >
+                  <UserPlus className="h-4 w-4 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
+                  <span>
+                    {teacherMode === 'login'
+                      ? 'สมัครสมาชิก (อาจารย์ประจำสาขา)'
+                      : 'มีบัญชีแล้ว? กลับไปเข้าสู่ระบบอาจารย์'}
+                  </span>
+                </button>
               </div>
             </form>
           )}
@@ -817,69 +820,61 @@ export function LoginPortal({
             const adminPwdMatched =
               Boolean(adminPassword) && adminConfirmPassword === adminPassword;
             return (
-              <form onSubmit={handleAdminSubmit} className="space-y-3">
+              <form onSubmit={handleAdminSubmit} className="space-y-3.5">
                 {!adminInitialized && (
                   <>
-                    <div className="rounded-xl border border-[#C6922C]/70 bg-[#FDF8EC] dark:border-[#8D6B2A] dark:bg-[#2A2316] px-3.5 py-2.5 text-xs text-[#5C410A] dark:text-[#F2D590] space-y-1 leading-relaxed">
-                      <p className="font-display font-bold text-[#7A1629] dark:text-[#E8C97A]">
-                        ตั้งค่าบัญชีผู้ดูแลระบบหลัก (เข้าใช้งานครั้งแรก)
-                      </p>
-                      <p>
-                        ใช้สำหรับนำเข้ารายชื่อนักศึกษา จัดการบัญชีผู้ใช้ และอนุมัติทุน หลังสร้างสำเร็จระบบจะพาเข้าสู่หน้าจัดการทันที
-                      </p>
+                    <div className="rounded-2xl border border-[#BAE6FD] bg-[#EFF6FF] dark:border-[#1D4ED8] dark:bg-[#172554]/50 px-3.5 py-2.5 text-xs text-[#1E3A8A] dark:text-[#BAE6FD] leading-relaxed">
+                      <p className="font-semibold">ตั้งค่าบัญชีผู้ดูแลระบบหลัก (เข้าใช้งานครั้งแรก)</p>
+                      <p className="mt-0.5">หลังสร้างสำเร็จระบบจะพาเข้าสู่หน้าจัดการทันที</p>
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="adm-name" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
+                      <label
+                        htmlFor="adm-name"
+                        className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                      >
                         ชื่อ-นามสกุลผู้ดูแลระบบ *
                       </label>
-                      <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#C6922C] focus-within:ring-2 focus-within:ring-[#C6922C]/20">
-                        <span className="flex w-10 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#A16B14] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                          <UserCheck className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                        <input
-                          id="adm-name"
-                          type="text"
-                          required
-                          value={adminFullName}
-                          onChange={(e) => setAdminFullName(e.target.value)}
-                          placeholder="เช่น เจ้าหน้าที่งานทุนการศึกษา สาขาสังคมศึกษา"
-                          className="w-full bg-white dark:bg-[#1A1C21] px-3 py-2 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
-                        />
-                      </div>
+                      <input
+                        id="adm-name"
+                        type="text"
+                        required
+                        value={adminFullName}
+                        onChange={(e) => setAdminFullName(e.target.value)}
+                        placeholder="เช่น เจ้าหน้าที่งานทุนการศึกษา"
+                        className={inputClass}
+                      />
                     </div>
                   </>
                 )}
 
                 <div className="space-y-1">
-                  <label htmlFor="adm-user" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                    ชื่อผู้ใช้ผู้ดูแลระบบ (Username) *
+                  <label
+                    htmlFor="adm-user"
+                    className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                  >
+                    ชื่อผู้ใช้ผู้ดูแลระบบ (ADMIN)
                   </label>
-                  <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-                    <span className="flex w-10 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                      <User className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <input
-                      id="adm-user"
-                      type="text"
-                      required
-                      autoComplete="username"
-                      value={adminUsername}
-                      onChange={(e) => setAdminUsername(e.target.value)}
-                      placeholder={!adminInitialized ? 'เช่น admin หรือ admin.social (ภาษาอังกฤษ)' : 'กรอกชื่อผู้ใช้งาน เช่น admin'}
-                      className="w-full bg-white dark:bg-[#1A1C21] px-3 py-2 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
-                    />
-                  </div>
+                  <input
+                    id="adm-user"
+                    type="text"
+                    required
+                    autoComplete="username"
+                    value={adminUsername}
+                    onChange={(e) => setAdminUsername(e.target.value)}
+                    placeholder={!adminInitialized ? 'เช่น admin' : 'กรอกชื่อผู้ใช้งานผู้ดูแลระบบ'}
+                    className={inputClass}
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="adm-pass" className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]">
-                    รหัสผ่าน (Password) *
+                  <label
+                    htmlFor="adm-pass"
+                    className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
+                  >
+                    รหัสผ่าน
                   </label>
-                  <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-                    <span className="flex w-10 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                      <KeyRound className="h-4 w-4" aria-hidden="true" />
-                    </span>
+                  <div className="relative">
                     <input
                       id="adm-pass"
                       type={showAdminPassword ? 'text' : 'password'}
@@ -889,16 +884,16 @@ export function LoginPortal({
                       onChange={(e) => setAdminPassword(e.target.value)}
                       placeholder={
                         !adminInitialized
-                          ? `อย่างน้อย ${MIN_ADMIN_PASSWORD_LENGTH} ตัวอักษร (ตัวอักษรและตัวเลข)`
+                          ? `อย่างน้อย ${MIN_ADMIN_PASSWORD_LENGTH} ตัวอักษร`
                           : 'กรอกรหัสผ่านผู้ดูแลระบบ'
                       }
-                      className="w-full bg-white dark:bg-[#1A1C21] px-3 py-2 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
+                      className={`${inputClass} pr-11`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowAdminPassword((v) => !v)}
                       aria-label={showAdminPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                      className="px-3 text-[#7A6B6E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A]"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
                     >
                       {showAdminPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -910,14 +905,11 @@ export function LoginPortal({
                     <div className="space-y-1">
                       <label
                         htmlFor="adm-pass-confirm"
-                        className="block text-xs font-medium text-[#23181A] dark:text-[#F2EFEA]"
+                        className="block text-xs font-medium text-[#334155] dark:text-[#CBD5E1]"
                       >
-                        ยืนยันรหัสผ่าน (Confirm Password) *
+                        ยืนยันรหัสผ่าน *
                       </label>
-                      <div className="flex items-stretch rounded-xl border border-[#D8CBB8] bg-white dark:border-[#434856] dark:bg-[#1A1C21] overflow-hidden transition-all focus-within:border-[#7A1629] dark:focus-within:border-[#E8C97A] focus-within:ring-2 focus-within:ring-[#7A1629]/15 dark:focus-within:ring-[#E8C97A]/20">
-                        <span className="flex w-10 shrink-0 items-center justify-center border-r border-[#E4D9C6] bg-[#FAF6EE] text-[#7A1629] dark:border-[#3A3E4A] dark:bg-[#252830] dark:text-[#E8C97A]">
-                          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                        </span>
+                      <div className="relative">
                         <input
                           id="adm-pass-confirm"
                           type={showAdminConfirmPassword ? 'text' : 'password'}
@@ -925,38 +917,28 @@ export function LoginPortal({
                           autoComplete="new-password"
                           value={adminConfirmPassword}
                           onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                          placeholder="กรอกรหัสผ่านผู้ดูแลระบบอีกครั้งให้ตรงกัน"
-                          className="w-full bg-white dark:bg-[#1A1C21] px-3 py-2 text-sm text-[#23181A] dark:text-[#F2EFEA] placeholder:text-[#9A8B8E] dark:placeholder:text-[#7E8594] focus:outline-none"
+                          placeholder="กรอกรหัสผ่านอีกครั้ง"
+                          className={`${inputClass} pr-11`}
                         />
                         <button
                           type="button"
                           onClick={() => setShowAdminConfirmPassword((v) => !v)}
                           aria-label={showAdminConfirmPassword ? 'ซ่อนยืนยันรหัสผ่าน' : 'แสดงยืนยันรหัสผ่าน'}
-                          className="px-3 text-[#7A6B6E] hover:text-[#7A1629] dark:text-[#A19B91] dark:hover:text-[#E8C97A]"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
                         >
-                          {showAdminConfirmPassword ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
+                          {showAdminConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
                       </div>
                     </div>
 
-                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1 rounded-xl border border-[#EAE0CE] bg-[#FAF6EE]/80 dark:border-[#343842] dark:bg-[#181A20] px-3 py-2 text-[11px]">
-                      <li className={adminPwdCheck.minLength ? 'text-[#15803D] dark:text-[#4ADE80] font-medium' : 'text-[#66585B] dark:text-[#A19B91]'}>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1 rounded-2xl border border-[#DCE6F2] bg-[#F4F8FC] dark:border-[#334155] dark:bg-[#0F172A] px-3 py-2 text-[11px]">
+                      <li className={adminPwdCheck.minLength ? 'text-[#15803D] dark:text-[#4ADE80] font-medium' : 'text-[#64748B] dark:text-[#94A3B8]'}>
                         {adminPwdCheck.minLength ? '✓' : '○'} ยาวอย่างน้อย {MIN_ADMIN_PASSWORD_LENGTH} ตัวอักษร
                       </li>
-                      <li
-                        className={
-                          adminPwdCheck.hasLetter && adminPwdCheck.hasDigit
-                            ? 'text-[#15803D] dark:text-[#4ADE80] font-medium'
-                            : 'text-[#66585B] dark:text-[#A19B91]'
-                        }
-                      >
-                        {adminPwdCheck.hasLetter && adminPwdCheck.hasDigit ? '✓' : '○'} มีตัวอักษร (A-Z/a-z) และตัวเลข
+                      <li className={adminPwdCheck.hasLetter && adminPwdCheck.hasDigit ? 'text-[#15803D] dark:text-[#4ADE80] font-medium' : 'text-[#64748B] dark:text-[#94A3B8]'}>
+                        {adminPwdCheck.hasLetter && adminPwdCheck.hasDigit ? '✓' : '○'} ตัวอักษรและตัวเลข
                       </li>
-                      <li className={`sm:col-span-2 ${adminPwdMatched ? 'text-[#15803D] dark:text-[#4ADE80] font-medium' : 'text-[#66585B] dark:text-[#A19B91]'}`}>
+                      <li className={`sm:col-span-2 ${adminPwdMatched ? 'text-[#15803D] dark:text-[#4ADE80] font-medium' : 'text-[#64748B] dark:text-[#94A3B8]'}`}>
                         {adminPwdMatched ? '✓' : '○'} ยืนยันรหัสผ่านตรงกัน
                       </li>
                     </ul>
@@ -965,93 +947,49 @@ export function LoginPortal({
 
                 {adminInitialized && renderVerificationChallenge()}
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B0F1D] via-[#7A1629] to-[#961F36] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.99] transition-all disabled:opacity-60"
-                >
-                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    {loading
-                      ? 'กำลังดำเนินการ...'
-                      : !adminInitialized
-                        ? 'ลงทะเบียนผู้ดูแลระบบครั้งแรกและเปิดระบบ'
-                        : 'เข้าสู่ระบบผู้ดูแลระบบ'}
-                  </span>
-                </button>
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotHelp((v) => !v)}
+                    className="text-xs font-medium text-[#64748B] hover:text-[#1E3A8A] dark:text-[#94A3B8] dark:hover:text-[#7DD3FC]"
+                  >
+                    {!adminInitialized ? 'วิธีตั้งค่าครั้งแรก?' : 'ลืมรหัสผ่าน?'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-60"
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {loading
+                        ? 'กำลังดำเนินการ...'
+                        : !adminInitialized
+                          ? 'เปิดระบบและเข้าใช้งาน'
+                          : 'เข้าสู่ระบบ'}
+                    </span>
+                  </button>
+                </div>
               </form>
             );
           })()}
 
           {showForgotHelp && activeRole !== 'student' && (
-            <div className="rounded-xl border border-[#DFC9A1] bg-[#FDF8EC] dark:border-[#8D6B2A] dark:bg-[#2A2316] px-4 py-3 text-xs text-[#5C410A] dark:text-[#F2D590] leading-relaxed">
-              <p className="font-semibold text-[#7A1629] dark:text-[#E8C97A]">คำแนะนำการเข้าสู่ระบบเจ้าหน้าที่:</p>
-              <p className="mt-1">
-                {activeRole === 'admin'
-                  ? !adminInitialized
-                    ? 'ระบบยังไม่เคยสร้างบัญชีผู้ดูแลระบบ ท่านสามารถกรอกข้อมูลด้านบนเพื่อสร้างบัญชีผู้ดูแลระบบคนแรกได้ทันที'
-                    : 'หากผู้ดูแลระบบลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบอีกท่านในสาขาวิชาสังคมศึกษาเพื่อรีเซ็ตรหัสผ่านในเมนู "จัดการผู้ใช้งาน & รหัสผ่าน"'
-                  : 'อาจารย์ประจำสาขาสามารถติดต่อผู้ดูแลระบบสาขาวิชาสังคมศึกษาเพื่อรีเซ็ตรหัสผ่านใหม่ได้ทันที'}
-              </p>
+            <div className="rounded-2xl border border-[#BAE6FD] bg-[#EFF6FF] dark:border-[#1D4ED8] dark:bg-[#172554]/50 px-4 py-3 text-xs text-[#1E3A8A] dark:text-[#BAE6FD] leading-relaxed">
+              {activeRole === 'admin'
+                ? !adminInitialized
+                  ? 'ระบบยังไม่เคยสร้างบัญชีผู้ดูแลระบบ ท่านสามารถกรอกข้อมูลด้านบนเพื่อสร้างบัญชีผู้ดูแลระบบคนแรกได้ทันที'
+                  : 'หากผู้ดูแลระบบลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบอีกท่านในสาขาวิชาสังคมศึกษาเพื่อรีเซ็ตรหัสผ่าน'
+                : 'อาจารย์ประจำสาขาสามารถติดต่อผู้ดูแลระบบสาขาวิชาสังคมศึกษาเพื่อรีเซ็ตรหัสผ่านใหม่ได้ทันที'}
             </div>
           )}
-        </div>
+        </section>
+      </div>
 
-        {/* Minimal Card Footer */}
-        <div className="border-t border-[#EAE0CE] bg-[#FAF6EE] dark:border-[#343842] dark:bg-[#1A1C21] px-4 py-3">
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                if (activeRole === 'student') {
-                  setActiveRole('teacher');
-                  setTeacherMode('login');
-                } else {
-                  setActiveRole('student');
-                  setStudentMode('login');
-                }
-                setError(null);
-                setShowForgotHelp(false);
-                refreshCaptcha();
-              }}
-              className="inline-flex items-center gap-1 font-semibold text-[#7A1629] dark:text-[#E8C97A] hover:underline"
-            >
-              <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{activeRole === 'student' ? 'สำหรับอาจารย์' : 'สำหรับนักศึกษา'}</span>
-            </button>
-            <span className="text-[#D4C6B0] dark:text-[#4A4E5D]" aria-hidden="true">
-              |
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowForgotHelp((v) => !v)}
-              className="inline-flex items-center gap-1 font-medium text-[#66585B] hover:text-[#23181A] dark:text-[#A19B91] dark:hover:text-[#F2EFEA] hover:underline"
-            >
-              <HelpCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{activeRole === 'admin' && !adminInitialized ? 'วิธีตั้งค่าครั้งแรก?' : 'ลืมรหัสผ่าน?'}</span>
-            </button>
-            {onBackToOverview && (
-              <>
-                <span className="text-[#D4C6B0] dark:text-[#4A4E5D]" aria-hidden="true">
-                  |
-                </span>
-                <button
-                  type="button"
-                  onClick={onBackToOverview}
-                  className="inline-flex items-center gap-1 font-medium text-[#7A1629] dark:text-[#E8C97A] hover:underline"
-                >
-                  <LayoutDashboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>ดูภาพรวมข้อมูลทุน</span>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <p className="mt-5 text-center text-xs text-[#66585B] dark:text-[#A19B91]">
-        © 2569 งานทุนการศึกษา &amp; กยศ. สาขาวิชาสังคมศึกษา มหาวิทยาลัยราชภัฏเชียงใหม่
-      </p>
+      {/* Minimal Centered Footer */}
+      <footer className="text-center text-xs text-[#94A3B8] dark:text-[#64748B]">
+        © 2569 มหาวิทยาลัยราชภัฏเชียงใหม่ · EDU SOCIAL CARE CMRU
+      </footer>
     </main>
   );
 }
