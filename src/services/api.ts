@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type {
   AcademicYear,
   ApplicationStatus,
@@ -47,12 +46,15 @@ import {
   getCachedDatabaseState,
   getSessionCurrentUserId,
   hashPasswordClient,
+  indexUserInState,
   isDatabaseCacheFresh,
   loadAllDatabaseFromSheets,
+  removeUserFromStateIndex,
   serializeAdminOrUserRow,
   serializeScholarshipRows,
   serializeSettingsRows,
   setSessionCurrentUserId,
+  syncTableToSheets,
   type HydratedDatabaseState,
   type StoredUserRecord,
   uploadFileToSheetsDrive,
@@ -63,7 +65,7 @@ async function ensureState(forceRefresh = false): Promise<HydratedDatabaseState>
   return loadAllDatabaseFromSheets(forceRefresh);
 }
 
-async function ensureRecentState(maxAgeMs = 45_000): Promise<HydratedDatabaseState> {
+async function ensureRecentState(maxAgeMs = 180_000): Promise<HydratedDatabaseState> {
   return ensureState(!isDatabaseCacheFresh(maxAgeMs));
 }
 
@@ -117,22 +119,18 @@ function findStudentIndex(state: HydratedDatabaseState, userId: string): number 
 }
 
 async function syncAuthRecord(state: HydratedDatabaseState, user: StoredUserRecord) {
-  const { syncTableToSheets } = await import('./googleSheetsDb');
+  indexUserInState(state, user);
   if (user.role === 'admin') {
     const idx = state.admins.findIndex((a) => a.id === user.id);
     if (idx >= 0) state.admins[idx] = user;
     else state.admins.push(user);
-    state.allUsersMap.set(user.id, user);
     await syncTableToSheets('Admins', state.admins.map(serializeAdminOrUserRow));
   } else if (user.role === 'teacher') {
     const idx = state.users.findIndex((u) => u.id === user.id);
     if (idx >= 0) state.users[idx] = user;
     else state.users.push(user);
-    state.allUsersMap.set(user.id, user);
     await syncTableToSheets('Users', state.users.map(serializeAdminOrUserRow));
   } else {
-    state.studentAuthMap.set(user.id, user);
-    state.allUsersMap.set(user.id, user);
     const sIdx = findStudentIndex(state, user.id);
     if (sIdx >= 0) {
       state.students[sIdx] = {
@@ -174,6 +172,53 @@ export const api = {
       adminInitialized: hasAdmin,
       studentAuthMode: 'student_id',
     };
+  },
+
+  getCachedAuthAndMeFromState(state: HydratedDatabaseState): {
+    adminInitialized: boolean;
+    user: UserAccount | null;
+  } {
+    const adminInitialized =
+      state.admins.length > 0 || state.users.some((u) => u.role === 'admin');
+    const uid = getSessionCurrentUserId();
+    if (!uid) return { adminInitialized, user: null };
+    const found = findUserInState(state, uid);
+    if (!found) {
+      setSessionCurrentUserId(null);
+      return { adminInitialized, user: null };
+    }
+    return { adminInitialized, user: toUserAccount(found) };
+  },
+
+  getCachedStaffBootstrapSync(isAdmin: boolean): {
+    students: StudentFullRecord[];
+    teacherNames: string[];
+    users: UserAccount[] | null;
+  } | null {
+    const state = getCachedDatabaseState();
+    if (!state) return null;
+    let users: UserAccount[] | null = null;
+    if (isAdmin) {
+      const dedup = new Map<string, UserAccount>();
+      for (const a of state.admins) dedup.set(a.id, toUserAccount(a));
+      for (const u of state.users) dedup.set(u.id, toUserAccount(u));
+      for (const s of state.students) dedup.set(s.user.id, s.user);
+      users = Array.from(dedup.values());
+    }
+    return {
+      students: state.students,
+      teacherNames: getTeacherNamesFromState(state),
+      users,
+    };
+  },
+
+  getCachedPublicOverviewSync(
+    academicYear: AcademicYear | 'all' = 'all',
+    yearLevel: YearLevel | 'all' = 'all'
+  ): PublicOverviewStats | null {
+    const state = getCachedDatabaseState();
+    if (!state || !getSessionCurrentUserId()) return null;
+    return buildPublicOverviewStats(state.students, academicYear, yearLevel);
   },
 
   async getPublicOverview(
@@ -219,11 +264,9 @@ export const api = {
       throw new Error(perm.reason || 'ไม่สามารถลบบัญชีนี้ได้');
     }
 
-    const { syncTableToSheets } = await import('./googleSheetsDb');
+    removeUserFromStateIndex(state, actor);
     if (actor.role === 'student') {
       state.students = state.students.filter((s) => s.user.id !== actor.id);
-      state.studentAuthMap.delete(actor.id);
-      state.allUsersMap.delete(actor.id);
       await Promise.all([
         syncTableToSheets('Students', extractAllStudentRowsForSync(state)),
         syncTableToSheets('Applications', extractAllApplicationRowsForSync(state)),
@@ -233,7 +276,6 @@ export const api = {
       ]);
     } else if (actor.role === 'teacher') {
       state.users = state.users.filter((u) => u.id !== actor.id);
-      state.allUsersMap.delete(actor.id);
       await syncTableToSheets('Users', state.users.map(serializeAdminOrUserRow));
     }
 
@@ -274,9 +316,8 @@ export const api = {
     };
 
     state.admins.push(adminUser);
-    state.allUsersMap.set(adminUser.id, adminUser);
+    indexUserInState(state, adminUser);
 
-    const { syncTableToSheets } = await import('./googleSheetsDb');
     await syncTableToSheets('Admins', state.admins.map(serializeAdminOrUserRow));
 
     setSessionCurrentUserId(adminUser.id);
@@ -327,9 +368,8 @@ export const api = {
     };
 
     state.users.push(teacherUser);
-    state.allUsersMap.set(teacherUser.id, teacherUser);
+    indexUserInState(state, teacherUser);
 
-    const { syncTableToSheets } = await import('./googleSheetsDb');
     await syncTableToSheets('Users', state.users.map(serializeAdminOrUserRow));
 
     setSessionCurrentUserId(teacherUser.id);
@@ -352,11 +392,7 @@ export const api = {
     }
 
     const studentId = check.normalizedStudentId;
-    const exists = state.students.some(
-      (s) =>
-        (s.basicInfo.studentId || s.user.studentId || s.user.username).toLowerCase() ===
-        studentId.toLowerCase()
-    );
+    const exists = state.studentByNormalizedIdMap.has(studentId.toLowerCase());
     if (exists) {
       throw new Error(`รหัสนักศึกษา ${studentId} มีบัญชีในระบบแล้ว กรุณาเข้าสู่ระบบตามปกติ`);
     }
@@ -386,8 +422,7 @@ export const api = {
     if (payload.academicYear) basicInfo.academicYear = payload.academicYear;
     if (payload.yearLevel) basicInfo.yearLevel = payload.yearLevel;
 
-    state.studentAuthMap.set(userId, studentUser);
-    state.allUsersMap.set(userId, studentUser);
+    indexUserInState(state, studentUser);
     state.students.push({
       user: toUserAccount(studentUser),
       basicInfo,
@@ -396,7 +431,6 @@ export const api = {
       volunteers: [],
     });
 
-    const { syncTableToSheets } = await import('./googleSheetsDb');
     await syncTableToSheets('Students', extractAllStudentRowsForSync(state));
 
     setSessionCurrentUserId(userId);
@@ -414,11 +448,7 @@ export const api = {
 
     const normalizedId = idCheck.normalized.toLowerCase();
     const findStudentMatch = (targetState: HydratedDatabaseState) =>
-      Array.from(targetState.studentAuthMap.values()).find(
-        (u) =>
-          (u.studentId || '').toLowerCase() === normalizedId ||
-          u.username.toLowerCase() === normalizedId
-      ) ||
+      targetState.studentByNormalizedIdMap.get(normalizedId) ||
       targetState.users.find(
         (u) =>
           u.role === 'student' &&
@@ -426,11 +456,10 @@ export const api = {
             u.username.toLowerCase() === normalizedId)
       );
 
-    const wasFresh = isDatabaseCacheFresh(45_000);
-    let state = await ensureRecentState();
+    let state = await ensureState(false);
     let match = findStudentMatch(state);
 
-    if (!match && wasFresh && !isDatabaseCacheFresh(5_000)) {
+    if (!match && !isDatabaseCacheFresh(5_000)) {
       state = await ensureState(true);
       match = findStudentMatch(state);
     }
@@ -460,14 +489,14 @@ export const api = {
       });
       match.failedLoginAttempts = failNext.failedLoginAttempts;
       match.lockedUntil = failNext.lockedUntil;
-      await syncAuthRecord(state, match).catch(() => {});
+      void syncAuthRecord(state, match).catch(() => {});
       throw new Error(failNext.errorMessage);
     }
 
     if (match.failedLoginAttempts || match.lockedUntil) {
       match.failedLoginAttempts = 0;
       match.lockedUntil = undefined;
-      await syncAuthRecord(state, match).catch(() => {});
+      void syncAuthRecord(state, match).catch(() => {});
     }
 
     setSessionCurrentUserId(match.id);
@@ -481,26 +510,16 @@ export const api = {
   }): Promise<{ user: UserAccount }> {
     const username = String(payload.username || '').trim().toLowerCase();
     const findUserMatch = (targetState: HydratedDatabaseState) => {
-      const candidates =
-        payload.role === 'admin'
-          ? [...targetState.admins, ...targetState.users.filter((u) => u.role === 'admin')]
-          : payload.role === 'teacher'
-            ? targetState.users.filter((u) => u.role === 'teacher')
-            : Array.from(targetState.studentAuthMap.values());
-
-      return candidates.find(
-        (u) =>
-          u.username.toLowerCase() === username ||
-          (u.studentId && u.studentId.toLowerCase() === username) ||
-          (u.email && u.email.toLowerCase() === username)
-      );
+      if (payload.role === 'student') {
+        return targetState.studentByNormalizedIdMap.get(username);
+      }
+      return targetState.staffByNormalizedKeyMap.get(`${payload.role}:${username}`);
     };
 
-    const wasFresh = isDatabaseCacheFresh(45_000);
-    let state = await ensureRecentState();
+    let state = await ensureState(false);
     let match = findUserMatch(state);
 
-    if (!match && wasFresh && !isDatabaseCacheFresh(5_000)) {
+    if (!match && !isDatabaseCacheFresh(5_000)) {
       state = await ensureState(true);
       match = findUserMatch(state);
     }
@@ -530,14 +549,14 @@ export const api = {
       });
       match.failedLoginAttempts = failNext.failedLoginAttempts;
       match.lockedUntil = failNext.lockedUntil;
-      await syncAuthRecord(state, match).catch(() => {});
+      void syncAuthRecord(state, match).catch(() => {});
       throw new Error(failNext.errorMessage);
     }
 
     if (match.failedLoginAttempts || match.lockedUntil) {
       match.failedLoginAttempts = 0;
       match.lockedUntil = undefined;
-      await syncAuthRecord(state, match).catch(() => {});
+      void syncAuthRecord(state, match).catch(() => {});
     }
 
     setSessionCurrentUserId(match.id);
@@ -664,8 +683,7 @@ export const api = {
 
     actor.fullName = nextBasic.fullName || actor.fullName;
     actor.email = nextBasic.email || actor.email;
-    state.studentAuthMap.set(actor.id, actor);
-    state.allUsersMap.set(actor.id, actor);
+    indexUserInState(state, actor);
 
     state.students[idx] = {
       ...state.students[idx],
@@ -673,10 +691,23 @@ export const api = {
       basicInfo: nextBasic,
     };
 
-    const { syncTableToSheets } = await import('./googleSheetsDb');
+    const scholarshipAffected =
+      existingBasic.hasOtherScholarship !== nextBasic.hasOtherScholarship ||
+      existingBasic.otherScholarshipDetail !== nextBasic.otherScholarshipDetail ||
+      existingBasic.isDraft !== nextBasic.isDraft ||
+      existingBasic.pdpaConsented !== nextBasic.pdpaConsented ||
+      existingBasic.academicYear !== nextBasic.academicYear ||
+      existingBasic.yearLevel !== nextBasic.yearLevel ||
+      existingBasic.fullName !== nextBasic.fullName ||
+      existingBasic.studentId !== nextBasic.studentId ||
+      JSON.stringify(existingBasic.receivedScholarships || []) !==
+        JSON.stringify(nextBasic.receivedScholarships || []);
+
     await Promise.all([
       syncTableToSheets('Students', extractAllStudentRowsForSync(state)),
-      syncTableToSheets('Scholarships', serializeScholarshipRows(state.students)),
+      ...(scholarshipAffected
+        ? [syncTableToSheets('Scholarships', serializeScholarshipRows(state.students))]
+        : []),
     ]);
 
     return { basicInfo: nextBasic };
@@ -1014,8 +1045,7 @@ export const api = {
         if (row.phone) basicInfo.phone = row.phone;
         if (row.hasStudentLoan) basicInfo.hasStudentLoan = row.hasStudentLoan;
 
-        state.studentAuthMap.set(userId, studentUser);
-        state.allUsersMap.set(userId, studentUser);
+        indexUserInState(state, studentUser);
         state.students.push({
           user: toUserAccount(studentUser),
           basicInfo,
@@ -1027,7 +1057,6 @@ export const api = {
       }
     }
 
-    const { syncTableToSheets } = await import('./googleSheetsDb');
     await syncTableToSheets('Students', extractAllStudentRowsForSync(state));
 
     return {
@@ -1316,8 +1345,7 @@ export const api = {
       };
 
       const basicInfo = createEmptyBasicInfo('', fullName, normalizedSid);
-      state.studentAuthMap.set(userId, newUser);
-      state.allUsersMap.set(userId, newUser);
+      indexUserInState(state, newUser);
       state.students.push({
         user: toUserAccount(newUser),
         basicInfo,
@@ -1334,9 +1362,9 @@ export const api = {
     if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
       throw new Error('ชื่อผู้ใช้งานต้องมี 3-40 ตัวอักษร (ภาษาอังกฤษ ตัวเลข . _ -)');
     }
-    const existing = [...state.admins, ...state.users].some(
-      (u) => u.username.toLowerCase() === username
-    );
+    const existing =
+      state.staffByNormalizedKeyMap.has(`admin:${username}`) ||
+      state.staffByNormalizedKeyMap.has(`teacher:${username}`);
     if (existing) {
       throw new Error(`ชื่อผู้ใช้งาน "${username}" มีอยู่ในระบบแล้ว`);
     }
@@ -1362,13 +1390,12 @@ export const api = {
       passwordHash,
     };
 
+    indexUserInState(state, newUser);
     if (payload.role === 'admin') {
       state.admins.push(newUser);
-      state.allUsersMap.set(userId, newUser);
       await syncTableToSheets('Admins', state.admins.map(serializeAdminOrUserRow));
     } else {
       state.users.push(newUser);
-      state.allUsersMap.set(userId, newUser);
       await syncTableToSheets('Users', state.users.map(serializeAdminOrUserRow));
     }
 
@@ -1395,11 +1422,9 @@ export const api = {
       throw new Error(check.reason || 'ไม่สามารถลบบัญชีนี้ได้');
     }
 
-    const { syncTableToSheets } = await import('./googleSheetsDb');
+    removeUserFromStateIndex(state, target);
     if (target.role === 'student') {
       state.students = state.students.filter((s) => s.user.id !== target.id);
-      state.studentAuthMap.delete(target.id);
-      state.allUsersMap.delete(target.id);
       await Promise.all([
         syncTableToSheets('Students', extractAllStudentRowsForSync(state)),
         syncTableToSheets('Applications', extractAllApplicationRowsForSync(state)),
@@ -1410,14 +1435,12 @@ export const api = {
     } else if (target.role === 'admin') {
       state.admins = state.admins.filter((a) => a.id !== target.id);
       state.users = state.users.filter((u) => u.id !== target.id);
-      state.allUsersMap.delete(target.id);
       await Promise.all([
         syncTableToSheets('Admins', state.admins.map(serializeAdminOrUserRow)),
         syncTableToSheets('Users', state.users.map(serializeAdminOrUserRow)),
       ]);
     } else {
       state.users = state.users.filter((u) => u.id !== target.id);
-      state.allUsersMap.delete(target.id);
       await syncTableToSheets('Users', state.users.map(serializeAdminOrUserRow));
     }
 
@@ -1579,10 +1602,11 @@ export const api = {
   },
 };
 
-export function exportStudentsToExcel(
+export async function exportStudentsToExcel(
   records: StudentFullRecord[],
   fileNamePrefix = 'cmru_scholarships'
 ) {
+  const XLSX = await import('xlsx');
   const rows = records.map((rec, idx) => {
     const volSummary = calculateApprovedVolunteerHours(rec.volunteers);
     const statusMeta = getApplicationStatusMeta(rec.application?.status);
@@ -1666,7 +1690,8 @@ export function exportStudentsToCsv(
   URL.revokeObjectURL(url);
 }
 
-export function downloadStudentImportTemplateExcel() {
+export async function downloadStudentImportTemplateExcel() {
+  const XLSX = await import('xlsx');
   const sampleRows = [
     {
       'รหัสนักศึกษา': '69000001',

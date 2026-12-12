@@ -1,5 +1,4 @@
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
+import type { jsPDF as JsPdfInstance } from 'jspdf';
 import {
   computePdfPaginationSlices,
   getA4PageDimensionsMm,
@@ -48,7 +47,7 @@ async function buildElementPdfDocument(
   options: ExportPdfOptions = {},
   autoPrint = false
 ): Promise<{
-  pdf: jsPDF;
+  pdf: JsPdfInstance;
   safeName: string;
   pageCount: number;
   orientation: PdfOrientation;
@@ -58,10 +57,14 @@ async function buildElementPdfDocument(
   const marginMm = options.marginMm ?? 10;
   const fitAllColumns = options.fitAllColumns ?? true;
 
-  if (typeof document !== 'undefined' && 'fonts' in document) {
-    await document.fonts.ready.catch(() => {});
-  }
-  await waitForImages(element);
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+    import('html2canvas-pro'),
+    import('jspdf'),
+    typeof document !== 'undefined' && 'fonts' in document
+      ? document.fonts.ready.catch(() => {})
+      : Promise.resolve(),
+    waitForImages(element),
+  ]);
 
   const minA4CssWidth = orientation === 'landscape' ? 1060 : 760;
   const initialCaptureWidth = fitAllColumns

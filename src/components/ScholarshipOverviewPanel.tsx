@@ -81,19 +81,50 @@ export function ScholarshipOverviewPanel() {
   const [yearLevel, setYearLevel] = useState<YearLevel | 'all'>('all');
   const [statusColorFilter, setStatusColorFilter] = useState<StudentStatusColor | 'all'>('all');
   const [studentSearch, setStudentSearch] = useState('');
-  const [overview, setOverview] = useState<PublicOverviewStats>(EMPTY_OVERVIEW);
-  const [loading, setLoading] = useState(true);
+  const [statusPage, setStatusPage] = useState(1);
+  const [showAllStatusRows, setShowAllStatusRows] = useState(false);
+
+  const initialCachedOverview = useMemo(
+    () => api.getCachedPublicOverviewSync('all', 'all'),
+    []
+  );
+  const [overview, setOverview] = useState<PublicOverviewStats>(
+    () => initialCachedOverview ?? EMPTY_OVERVIEW
+  );
+  const [loading, setLoading] = useState(() => initialCachedOverview === null);
   const [error, setError] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<'stacked' | 'total' | 'table'>('stacked');
   const [ratioUnit, setRatioUnit] = useState<'count' | 'percent'>('count');
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
+    setStatusPage(1);
+  }, [academicYear, yearLevel, statusColorFilter, studentSearch]);
+
+  useEffect(() => {
     let cancelled = false;
+    if (reloadNonce === 0) {
+      const cached = api.getCachedPublicOverviewSync(academicYear, yearLevel);
+      if (cached) {
+        setOverview(cached);
+        setLoading(false);
+        setError(null);
+        return () => {
+          cancelled = true;
+        };
+      }
+    }
+
     setLoading(true);
     setError(null);
-    api
-      .getPublicOverview(academicYear, yearLevel)
+    const run = async () => {
+      if (reloadNonce > 0) {
+        await api.loadAllDatabase(true);
+      }
+      return api.getPublicOverview(academicYear, yearLevel);
+    };
+
+    run()
       .then((res) => {
         if (!cancelled) {
           setOverview(res.overview);
@@ -178,6 +209,18 @@ export function ScholarshipOverviewPanel() {
       return true;
     });
   }, [overview.studentStatusRows, statusColorFilter, studentSearch]);
+
+  const STATUS_PAGE_SIZE = 50;
+  const totalStatusPages = Math.max(1, Math.ceil(filteredStatusRows.length / STATUS_PAGE_SIZE));
+  const safeStatusPage = Math.min(statusPage, totalStatusPages);
+  const visibleStatusRows = useMemo(() => {
+    if (showAllStatusRows || filteredStatusRows.length <= STATUS_PAGE_SIZE) {
+      return filteredStatusRows;
+    }
+    const start = (safeStatusPage - 1) * STATUS_PAGE_SIZE;
+    return filteredStatusRows.slice(start, start + STATUS_PAGE_SIZE);
+  }, [filteredStatusRows, safeStatusPage, showAllStatusRows]);
+  const statusStartIndex = showAllStatusRows ? 0 : (safeStatusPage - 1) * STATUS_PAGE_SIZE;
 
   const kpiCards = [
     {
@@ -449,50 +492,94 @@ export function ScholarshipOverviewPanel() {
             ไม่พบรายชื่อนักศึกษาตามเงื่อนไขที่เลือก
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-[#DCE6F2] dark:border-[#1E293B] text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  <th className="py-2.5 pr-3 font-semibold w-12">ที่</th>
-                  <th className="py-2.5 pr-3 font-semibold">ชื่อ-นามสกุล</th>
-                  <th className="py-2.5 pr-3 font-semibold">รหัสนักศึกษา</th>
-                  <th className="py-2.5 pr-3 font-semibold">ชั้นปี</th>
-                  <th className="py-2.5 pl-3 font-semibold text-right">สถานะสี</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EEF2F7] dark:divide-[#1E293B]">
-                {filteredStatusRows.map((row, idx) => {
-                  const colorMeta = getStudentStatusColorMeta(row.statusColor);
-                  return (
-                    <tr
-                      key={row.studentUserId}
-                      className="hover:bg-[#F4F8FC] dark:hover:bg-[#1E293B]/60 transition-colors"
-                    >
-                      <td className="py-2.5 pr-3 tabular-nums text-[#64748B] dark:text-[#94A3B8]">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2.5 pr-3 font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                        {row.fullName}
-                      </td>
-                      <td className="py-2.5 pr-3 tabular-nums font-medium text-[#334155] dark:text-[#CBD5E1]">
-                        {row.studentId}
-                      </td>
-                      <td className="py-2.5 pr-3 text-[#475569] dark:text-[#CBD5E1]">
-                        {row.yearLevel}
-                      </td>
-                      <td className="py-2.5 pl-3 text-right">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${colorMeta.badgeClass}`}
-                        >
-                          <span className={`h-2 w-2 rounded-full ${colorMeta.dotClass}`} />
-                          <span>{colorMeta.label}</span>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="space-y-3">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                <thead>
+                  <tr className="border-b border-[#DCE6F2] dark:border-[#1E293B] text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <th className="py-2.5 pr-3 font-semibold w-12">ที่</th>
+                    <th className="py-2.5 pr-3 font-semibold">ชื่อ-นามสกุล</th>
+                    <th className="py-2.5 pr-3 font-semibold">รหัสนักศึกษา</th>
+                    <th className="py-2.5 pr-3 font-semibold">ชั้นปี</th>
+                    <th className="py-2.5 pl-3 font-semibold text-right">สถานะสี</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EEF2F7] dark:divide-[#1E293B]">
+                  {visibleStatusRows.map((row, idx) => {
+                    const colorMeta = getStudentStatusColorMeta(row.statusColor);
+                    return (
+                      <tr
+                        key={row.studentUserId}
+                        className="hover:bg-[#F4F8FC] dark:hover:bg-[#1E293B]/60 transition-colors"
+                      >
+                        <td className="py-2.5 pr-3 tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                          {statusStartIndex + idx + 1}
+                        </td>
+                        <td className="py-2.5 pr-3 font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                          {row.fullName}
+                        </td>
+                        <td className="py-2.5 pr-3 tabular-nums font-medium text-[#334155] dark:text-[#CBD5E1]">
+                          {row.studentId}
+                        </td>
+                        <td className="py-2.5 pr-3 text-[#475569] dark:text-[#CBD5E1]">
+                          {row.yearLevel}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${colorMeta.badgeClass}`}
+                          >
+                            <span className={`h-2 w-2 rounded-full ${colorMeta.dotClass}`} />
+                            <span>{colorMeta.label}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredStatusRows.length > STATUS_PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EEF2F7] dark:border-[#1E293B] text-xs text-[#64748B] dark:text-[#94A3B8]">
+                <span className="tabular-nums">
+                  {showAllStatusRows
+                    ? `แสดงทั้งหมด ${filteredStatusRows.length.toLocaleString()} รายการ`
+                    : `หน้า ${safeStatusPage} / ${totalStatusPages} (แสดง ${statusStartIndex + 1}–${Math.min(
+                        statusStartIndex + visibleStatusRows.length,
+                        filteredStatusRows.length
+                      )} จาก ${filteredStatusRows.length.toLocaleString()} คน)`}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {!showAllStatusRows && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={safeStatusPage <= 1}
+                        onClick={() => setStatusPage((p) => Math.max(1, p - 1))}
+                        className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] disabled:opacity-45"
+                      >
+                        ก่อนหน้า
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeStatusPage >= totalStatusPages}
+                        onClick={() => setStatusPage((p) => Math.min(totalStatusPages, p + 1))}
+                        className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] disabled:opacity-45"
+                      >
+                        ถัดไป
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStatusRows((prev) => !prev)}
+                    className="rounded-lg border border-[#BFDBFE] dark:border-[#1D4ED8]/60 bg-[#EFF6FF] dark:bg-[#172554]/60 px-2.5 py-1 font-semibold text-[#1E3A8A] dark:text-[#93C5FD] hover:bg-[#DBEAFE]"
+                  >
+                    {showAllStatusRows ? 'แบ่งหน้า (50/หน้า)' : 'แสดงทั้งหมด'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>

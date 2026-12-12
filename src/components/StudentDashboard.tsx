@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import {
   BarChart3,
   CheckCircle2,
@@ -13,7 +13,6 @@ import {
   TrendingUp,
   User,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import type {
   BasicInfoData,
   GradeRecord,
@@ -27,15 +26,22 @@ import {
   isVolunteerModuleUnlocked,
 } from '../utils/scholarshipLogic';
 import { DashboardShell, type SidebarNavGroup } from './DashboardShell';
-import { ChangePasswordPanel } from './ChangePasswordPanel';
 import { StudentApplicationForm } from './StudentApplicationForm';
 import { StudentBasicInfoForm } from './StudentBasicInfoForm';
 import { StudentDocumentsView } from './StudentDocumentsView';
 import { StudentGradesView } from './StudentGradesView';
-import { StudentProfilePrintView } from './StudentProfilePrintView';
 import { StudentProgressView } from './StudentProgressView';
 import { StudentVolunteerView } from './StudentVolunteerView';
-import { ScholarshipOverviewPanel } from './ScholarshipOverviewPanel';
+
+const ChangePasswordPanel = lazy(() =>
+  import('./ChangePasswordPanel').then((m) => ({ default: m.ChangePasswordPanel }))
+);
+const StudentProfilePrintView = lazy(() =>
+  import('./StudentProfilePrintView').then((m) => ({ default: m.StudentProfilePrintView }))
+);
+const ScholarshipOverviewPanel = lazy(() =>
+  import('./ScholarshipOverviewPanel').then((m) => ({ default: m.ScholarshipOverviewPanel }))
+);
 
 export type StudentSectionKey =
   | 'home'
@@ -341,15 +347,9 @@ export function StudentDashboard({
         </div>
       )}
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeSection}
-          initial={{ opacity: 0, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -3 }}
-          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-        >
-          {activeSection === 'password' && (
+      <div>
+        {activeSection === 'password' && (
+          <Suspense fallback={null}>
             <ChangePasswordPanel
               mode="self"
               user={user}
@@ -357,7 +357,8 @@ export function StudentDashboard({
                 onUpdateBundle({ ...bundle, user: updatedUser });
               }}
             />
-          )}
+          </Suspense>
+        )}
 
           {activeSection === 'basic' && (
             <StudentBasicInfoForm
@@ -421,7 +422,17 @@ export function StudentDashboard({
             />
           )}
 
-          {activeSection === 'overview' && <ScholarshipOverviewPanel />}
+          {activeSection === 'overview' && (
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  กำลังโหลดภาพรวมข้อมูลทุน...
+                </div>
+              }
+            >
+              <ScholarshipOverviewPanel />
+            </Suspense>
+          )}
 
           {activeSection === 'home' && (
             <div className="space-y-5">
@@ -505,16 +516,17 @@ export function StudentDashboard({
               )}
             </div>
           )}
-        </motion.div>
-      </AnimatePresence>
+      </div>
 
       {showPrintModal && (
-        <StudentProfilePrintView
-          record={bundle}
-          currentUser={user}
-          teacherNames={teacherNames}
-          onClose={() => setShowPrintModal(false)}
-        />
+        <Suspense fallback={null}>
+          <StudentProfilePrintView
+            record={bundle}
+            currentUser={user}
+            teacherNames={teacherNames}
+            onClose={() => setShowPrintModal(false)}
+          />
+        </Suspense>
       )}
     </DashboardShell>
   );

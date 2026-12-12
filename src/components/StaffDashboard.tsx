@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -71,15 +70,24 @@ import {
 import { useTheme } from '../contexts/ThemeContext';
 import { useSaveSuccess } from '../contexts/SaveSuccessContext';
 import { DashboardShell, type SidebarNavGroup } from './DashboardShell';
-import { DirectPrintModal } from './DirectPrintModal';
 import { DriveImage } from './DriveMedia';
 import { FileUploadField } from './FileUploadField';
-import { GoogleWorkspacePanel } from './GoogleWorkspacePanel';
 import { ScholarshipSummarySection } from './ScholarshipSummarySection';
-import { StudentProfilePrintView } from './StudentProfilePrintView';
-import { TeacherStudentDetailModal } from './TeacherStudentDetailModal';
 import { exportElementToPdf, exportElementToPdfBlobUrl } from '../utils/pdfExport';
 import { buildSummaryReportPdfFilename, type PdfOrientation } from '../utils/pdfHelpers';
+
+const DirectPrintModal = lazy(() =>
+  import('./DirectPrintModal').then((m) => ({ default: m.DirectPrintModal }))
+);
+const GoogleWorkspacePanel = lazy(() =>
+  import('./GoogleWorkspacePanel').then((m) => ({ default: m.GoogleWorkspacePanel }))
+);
+const StudentProfilePrintView = lazy(() =>
+  import('./StudentProfilePrintView').then((m) => ({ default: m.StudentProfilePrintView }))
+);
+const TeacherStudentDetailModal = lazy(() =>
+  import('./TeacherStudentDetailModal').then((m) => ({ default: m.TeacherStudentDetailModal }))
+);
 
 export type StaffSectionKey =
   | 'home'
@@ -125,21 +133,39 @@ export function StaffDashboard({
   const { showSaveSuccess } = useSaveSuccess();
   const prefersReducedMotion = useReducedMotion();
   const isAdmin = currentUser.role === 'admin';
+  const initialBootstrap = useMemo(
+    () => api.getCachedStaffBootstrapSync(isAdmin),
+    [isAdmin]
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [students, setStudents] = useState<StudentFullRecord[]>([]);
-  const [allUsers, setAllUsers] = useState<UserAccount[]>([]);
-  const [teacherNames, setTeacherNames] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [students, setStudents] = useState<StudentFullRecord[]>(
+    () => initialBootstrap?.students ?? []
+  );
+  const [allUsers, setAllUsers] = useState<UserAccount[]>(
+    () => initialBootstrap?.users ?? []
+  );
+  const [teacherNames, setTeacherNames] = useState<string[]>(
+    () => initialBootstrap?.teacherNames ?? []
+  );
+  const [loading, setLoading] = useState(() => initialBootstrap === null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [hideOnboarding, setHideOnboarding] = useState(false);
 
-  // Filters
+  // Filters & client pagination state (preserves unlimited records without DOM bloat)
   const [filterYear, setFilterYear] = useState<AcademicYear | 'all'>('all');
   const [filterLevel, setFilterLevel] = useState<YearLevel | 'all'>('all');
   const [filterStatus, setFilterStatus] = useState<ApplicationStatus | 'all'>('all');
   const [filterStatusColor, setFilterStatusColor] = useState<StudentStatusColor | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [appsPage, setAppsPage] = useState(1);
+  const [showAllApps, setShowAllApps] = useState(false);
+  const [gradesPage, setGradesPage] = useState(1);
+  const [showAllGrades, setShowAllGrades] = useState(false);
+  const [volunteersPage, setVolunteersPage] = useState(1);
+  const [showAllVolunteers, setShowAllVolunteers] = useState(false);
+  const [usersPage, setUsersPage] = useState(1);
+  const [showAllUsers, setShowAllUsers] = useState(false);
 
   // Quick Teacher/Admin Top-Anchored Modal & Print States
   const [detailModalStudentId, setDetailModalStudentId] = useState<string | null>(null);
@@ -158,7 +184,9 @@ export function StaffDashboard({
   const reportSheetRef = useRef<HTMLElement | null>(null);
 
   // Staff attach grade states
-  const [gradeTargetStudentId, setGradeTargetStudentId] = useState<string>('');
+  const [gradeTargetStudentId, setGradeTargetStudentId] = useState<string>(
+    () => initialBootstrap?.students[0]?.user.id ?? ''
+  );
   const [gradeYear, setGradeYear] = useState<AcademicYear>('2569');
   const [gradeLevel, setGradeLevel] = useState<YearLevel>('ปี 1');
   const [gradeSemester, setGradeSemester] = useState<SemesterType>('ภาคเรียนที่ 1');
@@ -196,6 +224,23 @@ export function StaffDashboard({
   const [newUsername, setNewUsername] = useState('');
   const [newFullName, setNewFullName] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
+
+  const syncStateFromCache = () => {
+    const cached = api.getCachedStaffBootstrapSync(isAdmin);
+    if (!cached) return false;
+    setStudents([...cached.students]);
+    setTeacherNames(cached.teacherNames);
+    if (cached.students.length > 0 && !cached.students.some((s) => s.user.id === gradeTargetStudentId)) {
+      setGradeTargetStudentId(cached.students[0].user.id);
+    } else if (cached.students.length === 0) {
+      setGradeTargetStudentId('');
+    }
+    if (cached.users) {
+      setAllUsers(cached.users);
+    }
+    setLoading(false);
+    return true;
+  };
 
   const loadData = async (options?: { silent?: boolean }) => {
     const silent = Boolean(options?.silent);
@@ -308,8 +353,19 @@ export function StaffDashboard({
   };
 
   useEffect(() => {
-    loadData();
+    if (!syncStateFromCache()) {
+      void loadData();
+    }
   }, [currentUser.id]);
+
+  useEffect(() => {
+    setAppsPage(1);
+  }, [filterYear, filterLevel, filterStatus, filterStatusColor, searchQuery]);
+
+  const sortedStudents = useMemo(
+    () => sortStudentsByStatusColor(students),
+    [students]
+  );
 
   // Filtered and strictly sorted Red -> Yellow -> Green
   const filteredStudents = useMemo(() => {
@@ -325,6 +381,58 @@ export function StaffDashboard({
         : base.filter((rec) => resolveStudentStatusColor(rec) === filterStatusColor);
     return sortStudentsByStatusColor(byColor);
   }, [students, filterYear, filterLevel, filterStatus, filterStatusColor, searchQuery]);
+
+  const LIST_PAGE_SIZE = 50;
+  const totalAppsPages = Math.max(1, Math.ceil(filteredStudents.length / LIST_PAGE_SIZE));
+  const safeAppsPage = Math.min(appsPage, totalAppsPages);
+  const visibleAppsStudents = useMemo(() => {
+    if (showAllApps || filteredStudents.length <= LIST_PAGE_SIZE) {
+      return filteredStudents;
+    }
+    const start = (safeAppsPage - 1) * LIST_PAGE_SIZE;
+    return filteredStudents.slice(start, start + LIST_PAGE_SIZE);
+  }, [filteredStudents, safeAppsPage, showAllApps]);
+
+  const totalGradesPages = Math.max(1, Math.ceil(students.length / LIST_PAGE_SIZE));
+  const safeGradesPage = Math.min(gradesPage, totalGradesPages);
+  const visibleGradeStudents = useMemo(() => {
+    if (showAllGrades || students.length <= LIST_PAGE_SIZE) {
+      return students;
+    }
+    const start = (safeGradesPage - 1) * LIST_PAGE_SIZE;
+    return students.slice(start, start + LIST_PAGE_SIZE);
+  }, [students, safeGradesPage, showAllGrades]);
+
+  const allVolunteerItems = useMemo(
+    () =>
+      students.flatMap((s) =>
+        s.volunteers.map((vol) => ({ student: s, vol }))
+      ),
+    [students]
+  );
+  const totalVolunteersPages = Math.max(1, Math.ceil(allVolunteerItems.length / LIST_PAGE_SIZE));
+  const safeVolunteersPage = Math.min(volunteersPage, totalVolunteersPages);
+  const visibleVolunteerItems = useMemo(() => {
+    if (showAllVolunteers || allVolunteerItems.length <= LIST_PAGE_SIZE) {
+      return allVolunteerItems;
+    }
+    const start = (safeVolunteersPage - 1) * LIST_PAGE_SIZE;
+    return allVolunteerItems.slice(start, start + LIST_PAGE_SIZE);
+  }, [allVolunteerItems, safeVolunteersPage, showAllVolunteers]);
+
+  const adminCount = useMemo(
+    () => allUsers.filter((item) => item.role === 'admin').length,
+    [allUsers]
+  );
+  const totalUsersPages = Math.max(1, Math.ceil(allUsers.length / LIST_PAGE_SIZE));
+  const safeUsersPage = Math.min(usersPage, totalUsersPages);
+  const visibleAdminUsers = useMemo(() => {
+    if (showAllUsers || allUsers.length <= LIST_PAGE_SIZE) {
+      return allUsers;
+    }
+    const start = (safeUsersPage - 1) * LIST_PAGE_SIZE;
+    return allUsers.slice(start, start + LIST_PAGE_SIZE);
+  }, [allUsers, safeUsersPage, showAllUsers]);
 
   const dashboardOverview = useMemo(
     () => buildPublicOverviewStats(students, filterYear, 'all'),
@@ -456,7 +564,7 @@ export function StaffDashboard({
       const msg = 'อาจารย์/ผู้ดูแลระบบบันทึกผลการเรียนให้นักศึกษาเรียบร้อยแล้ว';
       setToast(msg);
       showSaveSuccess(msg, 'บันทึกผลการเรียนเสร็จสิ้นแล้ว');
-      await loadData({ silent: true });
+      syncStateFromCache();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -468,7 +576,7 @@ export function StaffDashboard({
     setImportSummary(null);
     setExcelFileName(file.name);
     try {
-      const buffer = await file.arrayBuffer();
+      const [buffer, XLSX] = await Promise.all([file.arrayBuffer(), import('xlsx')]);
       const workbook = XLSX.read(buffer, { type: 'array' });
       const firstSheetName = workbook.SheetNames[0];
       if (!firstSheetName) {
@@ -504,7 +612,7 @@ export function StaffDashboard({
       setParsedExcelErrors([]);
       setExcelFileName('');
       if (excelInputRef.current) excelInputRef.current.value = '';
-      await loadData({ silent: true });
+      syncStateFromCache();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -553,7 +661,7 @@ export function StaffDashboard({
       setQuickEmail('');
       setQuickGpax('');
       setQuickPhone('');
-      await loadData({ silent: true });
+      syncStateFromCache();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -587,7 +695,7 @@ export function StaffDashboard({
       showSaveSuccess(msg, 'บันทึกรหัสผ่านเสร็จสิ้นแล้ว');
       setResetTargetUser(null);
       setNewPasswordInput('');
-      await loadData({ silent: true });
+      syncStateFromCache();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -609,7 +717,7 @@ export function StaffDashboard({
       setNewUsername('');
       setNewFullName('');
       setNewUserPassword('');
-      await loadData({ silent: true });
+      syncStateFromCache();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -628,7 +736,7 @@ export function StaffDashboard({
       setToast(msg);
       showSaveSuccess(msg, 'ดำเนินการเสร็จสิ้นแล้ว');
       setDeleteTargetUser(null);
-      await loadData({ silent: true });
+      syncStateFromCache();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -901,14 +1009,7 @@ export function StaffDashboard({
           </div>
         )}
 
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeSection}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          >
+        <div>
             {/* SECTION 0: Executive Dashboard Home */}
             {activeSection === 'home' && (
               <div className="no-print space-y-6">
@@ -1251,7 +1352,7 @@ export function StaffDashboard({
                         </div>
                       ) : (
                         <div className="space-y-2">
-                          {sortStudentsByStatusColor(students)
+                          {sortedStudents
                             .slice(0, 5)
                             .map((rec) => {
                               const cMeta = getStudentStatusColorMeta(resolveStudentStatusColor(rec));
@@ -1715,7 +1816,7 @@ export function StaffDashboard({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#EEF2F7] dark:divide-[#1E293B]">
-                          {filteredStudents.map((rec) => {
+                          {visibleAppsStudents.map((rec) => {
                             const statusMeta = getApplicationStatusMeta(rec.application?.status);
                             const vol = calculateApprovedVolunteerHours(rec.volunteers);
                             const sColor = resolveStudentStatusColor(rec);
@@ -1815,6 +1916,47 @@ export function StaffDashboard({
                           })}
                         </tbody>
                       </table>
+                      {filteredStudents.length > LIST_PAGE_SIZE && (
+                        <div className="no-print mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EEF2F7] dark:border-[#1E293B] text-xs text-[#64748B] dark:text-[#94A3B8]">
+                          <span className="tabular-nums">
+                            {showAllApps
+                              ? `แสดงทั้งหมด ${filteredStudents.length.toLocaleString()} คน`
+                              : `หน้า ${safeAppsPage} / ${totalAppsPages} (แสดง ${(safeAppsPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(
+                                  safeAppsPage * LIST_PAGE_SIZE,
+                                  filteredStudents.length
+                                )} จาก ${filteredStudents.length.toLocaleString()} คน)`}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {!showAllApps && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={safeAppsPage <= 1}
+                                  onClick={() => setAppsPage((p) => Math.max(1, p - 1))}
+                                  className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] disabled:opacity-45"
+                                >
+                                  ก่อนหน้า
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={safeAppsPage >= totalAppsPages}
+                                  onClick={() => setAppsPage((p) => Math.min(totalAppsPages, p + 1))}
+                                  className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] disabled:opacity-45"
+                                >
+                                  ถัดไป
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowAllApps((prev) => !prev)}
+                              className="rounded-lg border border-[#BFDBFE] dark:border-[#1D4ED8]/60 bg-[#EFF6FF] dark:bg-[#172554]/60 px-2.5 py-1 font-semibold text-[#1E3A8A] dark:text-[#93C5FD] hover:bg-[#DBEAFE]"
+                            >
+                              {showAllApps ? 'แบ่งหน้า (50/หน้า)' : 'แสดงทั้งหมด'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </section>
@@ -1954,7 +2096,7 @@ export function StaffDashboard({
                     <p className="text-sm text-[#64748B] dark:text-[#94A3B8] py-4">ยังไม่มีข้อมูลนักศึกษาในระบบ</p>
                   ) : (
                     <div className="space-y-4">
-                      {students.map((s) => (
+                      {visibleGradeStudents.map((s) => (
                         <div
                           key={s.user.id}
                           className="rounded-xl border border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC]/80 dark:bg-[#0F172A] p-4 space-y-2 transition-colors hover:border-[#93C5FD] dark:hover:border-[#3B82F6]"
@@ -2001,6 +2143,45 @@ export function StaffDashboard({
                           )}
                         </div>
                       ))}
+
+                      {students.length > LIST_PAGE_SIZE && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EEF2F7] dark:border-[#1E293B] text-xs text-[#64748B] dark:text-[#94A3B8]">
+                          <span className="tabular-nums">
+                            {showAllGrades
+                              ? `แสดงทั้งหมด ${students.length.toLocaleString()} คน`
+                              : `หน้า ${safeGradesPage} / ${totalGradesPages} (แสดง ${students.length.toLocaleString()} คน)`}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {!showAllGrades && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={safeGradesPage <= 1}
+                                  onClick={() => setGradesPage((p) => Math.max(1, p - 1))}
+                                  className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] disabled:opacity-45"
+                                >
+                                  ก่อนหน้า
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={safeGradesPage >= totalGradesPages}
+                                  onClick={() => setGradesPage((p) => Math.min(totalGradesPages, p + 1))}
+                                  className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] disabled:opacity-45"
+                                >
+                                  ถัดไป
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowAllGrades((prev) => !prev)}
+                              className="rounded-lg border border-[#BFDBFE] dark:border-[#1D4ED8]/60 bg-[#EFF6FF] dark:bg-[#172554]/60 px-2.5 py-1 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]"
+                            >
+                              {showAllGrades ? 'แบ่งหน้า (50/หน้า)' : 'แสดงทั้งหมด'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </section>
@@ -2014,85 +2195,122 @@ export function StaffDashboard({
                   ความคืบหน้าการทำจิตอาสาและการอนุมัติชั่วโมง
                 </h2>
 
-                {students.every((s) => s.volunteers.length === 0) ? (
+                {allVolunteerItems.length === 0 ? (
                   <p className="text-sm text-[#64748B] dark:text-[#94A3B8] py-6">
                     ยังไม่มีรายการบันทึกกิจกรรมจิตอาสาจากนักศึกษา
                   </p>
                 ) : (
                   <div className="space-y-4">
-                    {students.flatMap((s) =>
-                      s.volunteers.map((vol) => (
-                        <article
-                          key={vol.id}
-                          className="rounded-xl border border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC]/80 dark:bg-[#0F172A] p-5 space-y-3"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div>
-                              <button
-                                type="button"
-                                onClick={() => openStudentModal(s)}
-                                className="text-left text-xs font-semibold text-[#1E3A8A] dark:text-[#60A5FA] hover:underline tabular-nums"
-                              >
-                                {vol.studentName} ({vol.studentId}) · ปีการศึกษา {vol.academicYear} ·
-                                วันที่ {vol.activityDate}
-                              </button>
-                              <h3 className="font-display text-base font-bold text-[#0F172A] dark:text-[#F1F5F9] mt-0.5">
-                                {vol.activityTitle}
-                              </h3>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              {vol.approvalStatus === 'approved' ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#166534] dark:text-[#4ADE80] tabular-nums">
-                                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                                  อนุมัติแล้ว {vol.approvedHours} ชั่วโมง
-                                </span>
-                              ) : (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleReviewVolunteer(vol.id, 'approved', vol.hours)
-                                    }
-                                    className="inline-flex items-center gap-1 rounded-lg bg-[#166534] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#14532D] tabular-nums"
-                                  >
-                                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>อนุมัติ ({vol.hours} ชม.)</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReviewVolunteer(vol.id, 'rejected', 0)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-[#FCA5A5] dark:border-[#7F1D1D] bg-white dark:bg-[#2F1519] px-3 py-1.5 text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#3E181E]"
-                                  >
-                                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>ไม่อนุมัติ</span>
-                                  </button>
-                                </>
-                              )}
-                            </div>
+                    {visibleVolunteerItems.map(({ student: s, vol }) => (
+                      <article
+                        key={vol.id}
+                        className="rounded-xl border border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC]/80 dark:bg-[#0F172A] p-5 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => openStudentModal(s)}
+                              className="text-left text-xs font-semibold text-[#1E3A8A] dark:text-[#60A5FA] hover:underline tabular-nums"
+                            >
+                              {vol.studentName} ({vol.studentId}) · ปีการศึกษา {vol.academicYear} ·
+                              วันที่ {vol.activityDate}
+                            </button>
+                            <h3 className="font-display text-base font-bold text-[#0F172A] dark:text-[#F1F5F9] mt-0.5">
+                              {vol.activityTitle}
+                            </h3>
                           </div>
 
-                          <p className="text-sm text-[#0F172A] dark:text-[#E2E8F0]">{vol.activityDetail}</p>
-                          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                            <strong>สิ่งที่ได้รับ:</strong> {vol.learnings} ·{' '}
-                            <strong>การประยุกต์ใช้:</strong> {vol.dailyLifeApplication}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            {vol.approvalStatus === 'approved' ? (
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#166534] dark:text-[#4ADE80] tabular-nums">
+                                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                                อนุมัติแล้ว {vol.approvedHours} ชั่วโมง
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleReviewVolunteer(vol.id, 'approved', vol.hours)
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#166534] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#14532D] tabular-nums"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>อนุมัติ ({vol.hours} ชม.)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReviewVolunteer(vol.id, 'rejected', 0)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#FCA5A5] dark:border-[#7F1D1D] bg-white dark:bg-[#2F1519] px-3 py-1.5 text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#3E181E]"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>ไม่อนุมัติ</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
 
-                          {vol.photos.length > 0 && (
-                            <div className="flex flex-wrap gap-2 pt-1">
-                              {vol.photos.map((p) => (
-                                <DriveImage
-                                  key={p.id}
-                                  src={p.url}
-                                  driveFileId={p.driveFileId}
-                                  alt={p.name}
-                                  className="h-16 w-20 rounded-lg border border-[#CBD5E1] dark:border-[#334155] object-cover transition-transform hover:scale-105"
-                                />
-                              ))}
-                            </div>
+                        <p className="text-sm text-[#0F172A] dark:text-[#E2E8F0]">{vol.activityDetail}</p>
+                        <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                          <strong>สิ่งที่ได้รับ:</strong> {vol.learnings} ·{' '}
+                          <strong>การประยุกต์ใช้:</strong> {vol.dailyLifeApplication}
+                        </p>
+
+                        {vol.photos.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {vol.photos.map((p) => (
+                              <DriveImage
+                                key={p.id}
+                                src={p.url}
+                                driveFileId={p.driveFileId}
+                                alt={p.name}
+                                className="h-16 w-20 rounded-lg border border-[#CBD5E1] dark:border-[#334155] object-cover transition-transform hover:scale-105"
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    ))}
+
+                    {allVolunteerItems.length > LIST_PAGE_SIZE && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EEF2F7] dark:border-[#1E293B] text-xs text-[#64748B] dark:text-[#94A3B8]">
+                        <span className="tabular-nums">
+                          {showAllVolunteers
+                            ? `แสดงทั้งหมด ${allVolunteerItems.length.toLocaleString()} รายการ`
+                            : `หน้า ${safeVolunteersPage} / ${totalVolunteersPages} (ทั้งหมด ${allVolunteerItems.length.toLocaleString()} รายการ)`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {!showAllVolunteers && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={safeVolunteersPage <= 1}
+                                onClick={() => setVolunteersPage((p) => Math.max(1, p - 1))}
+                                className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] disabled:opacity-45"
+                              >
+                                ก่อนหน้า
+                              </button>
+                              <button
+                                type="button"
+                                disabled={safeVolunteersPage >= totalVolunteersPages}
+                                onClick={() => setVolunteersPage((p) => Math.min(totalVolunteersPages, p + 1))}
+                                className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] disabled:opacity-45"
+                              >
+                                ถัดไป
+                              </button>
+                            </>
                           )}
-                        </article>
-                      ))
+                          <button
+                            type="button"
+                            onClick={() => setShowAllVolunteers((prev) => !prev)}
+                            className="rounded-lg border border-[#BFDBFE] dark:border-[#1D4ED8]/60 bg-[#EFF6FF] dark:bg-[#172554]/60 px-2.5 py-1 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]"
+                          >
+                            {showAllVolunteers ? 'แบ่งหน้า (50/หน้า)' : 'แสดงทั้งหมด'}
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}
@@ -2758,8 +2976,7 @@ export function StaffDashboard({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EEF2F7] dark:divide-[#1E293B]">
-                        {allUsers.map((u) => {
-                          const adminCount = allUsers.filter((item) => item.role === 'admin').length;
+                        {visibleAdminUsers.map((u) => {
                           const deletePermission = canDeleteUserAccount({
                             actorRole: currentUser.role,
                             actorUserId: currentUser.id,
@@ -2837,6 +3054,44 @@ export function StaffDashboard({
                         })}
                       </tbody>
                     </table>
+                    {allUsers.length > LIST_PAGE_SIZE && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EEF2F7] dark:border-[#1E293B] text-xs text-[#64748B] dark:text-[#94A3B8]">
+                        <span className="tabular-nums">
+                          {showAllUsers
+                            ? `แสดงทั้งหมด ${allUsers.length.toLocaleString()} บัญชี`
+                            : `หน้า ${safeUsersPage} / ${totalUsersPages} (ทั้งหมด ${allUsers.length.toLocaleString()} บัญชี)`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {!showAllUsers && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={safeUsersPage <= 1}
+                                onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
+                                className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] disabled:opacity-45"
+                              >
+                                ก่อนหน้า
+                              </button>
+                              <button
+                                type="button"
+                                disabled={safeUsersPage >= totalUsersPages}
+                                onClick={() => setUsersPage((p) => Math.min(totalUsersPages, p + 1))}
+                                className="rounded-lg border border-[#CBD5E1] dark:border-[#334155] px-2.5 py-1 font-medium text-[#0F172A] dark:text-[#F1F5F9] disabled:opacity-45"
+                              >
+                                ถัดไป
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setShowAllUsers((prev) => !prev)}
+                            className="rounded-lg border border-[#BFDBFE] dark:border-[#1D4ED8]/60 bg-[#EFF6FF] dark:bg-[#172554]/60 px-2.5 py-1 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]"
+                          >
+                            {showAllUsers ? 'แบ่งหน้า (50/หน้า)' : 'แสดงทั้งหมด'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </section>
 
@@ -2931,23 +3186,30 @@ export function StaffDashboard({
 
             {/* SECTION 7: Google Sheets & Google Drive Workspace Center */}
             {activeSection === 'integrations' && (
-              <GoogleWorkspacePanel
-                students={students}
-                currentUserName={currentUser.fullName}
-                isAdmin={isAdmin}
-                onImportedFromSheet={async () => {
-                  await loadData({ silent: true });
-                }}
-                onRestoredSnapshot={async () => {
-                  await loadData({ silent: true });
-                }}
-                onDownloadJsonBackup={() => {
-                  void handleDownloadJsonBackup();
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="py-12 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    กำลังโหลดหน้าตั้งค่า Google Sheets &amp; Drive...
+                  </div>
+                }
+              >
+                <GoogleWorkspacePanel
+                  students={students}
+                  currentUserName={currentUser.fullName}
+                  isAdmin={isAdmin}
+                  onImportedFromSheet={async () => {
+                    await loadData({ silent: true });
+                  }}
+                  onRestoredSnapshot={async () => {
+                    await loadData({ silent: true });
+                  }}
+                  onDownloadJsonBackup={() => {
+                    void handleDownloadJsonBackup();
+                  }}
+                />
+              </Suspense>
             )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </div>
 
       {/* Password Reset Modal */}
@@ -3161,36 +3423,44 @@ export function StaffDashboard({
       </AnimatePresence>
 
       {/* Teacher / Admin Unified Student Detail Modal (Top-Anchored + 1-Click PDF) */}
-      <TeacherStudentDetailModal
-        student={detailModalStudent}
-        currentUser={currentUser}
-        teacherNames={teacherNames}
-        onClose={() => setDetailModalStudentId(null)}
-        onSaveReview={handleSaveModalReview}
-        onChangeStatusColor={handleUpdateStatusColor}
-        onReviewVolunteer={handleReviewVolunteer}
-        onOpenPrintModal={(s) => setPrintStudent(s)}
-      />
+      {detailModalStudent && (
+        <Suspense fallback={null}>
+          <TeacherStudentDetailModal
+            student={detailModalStudent}
+            currentUser={currentUser}
+            teacherNames={teacherNames}
+            onClose={() => setDetailModalStudentId(null)}
+            onSaveReview={handleSaveModalReview}
+            onChangeStatusColor={handleUpdateStatusColor}
+            onReviewVolunteer={handleReviewVolunteer}
+            onOpenPrintModal={(s) => setPrintStudent(s)}
+          />
+        </Suspense>
+      )}
 
       {/* Individual Student Print Modal */}
       {printStudent && (
-        <StudentProfilePrintView
-          record={printStudent}
-          currentUser={currentUser}
-          teacherNames={teacherNames}
-          onClose={() => setPrintStudent(null)}
-        />
+        <Suspense fallback={null}>
+          <StudentProfilePrintView
+            record={printStudent}
+            currentUser={currentUser}
+            teacherNames={teacherNames}
+            onClose={() => setPrintStudent(null)}
+          />
+        </Suspense>
       )}
 
       {directPrintData && (
-        <DirectPrintModal
-          blobUrl={directPrintData.blobUrl}
-          filename={directPrintData.filename}
-          pageCount={directPrintData.pageCount}
-          orientation={directPrintData.orientation}
-          pageImages={directPrintData.pageImages}
-          onClose={() => setDirectPrintData(null)}
-        />
+        <Suspense fallback={null}>
+          <DirectPrintModal
+            blobUrl={directPrintData.blobUrl}
+            filename={directPrintData.filename}
+            pageCount={directPrintData.pageCount}
+            orientation={directPrintData.orientation}
+            pageImages={directPrintData.pageImages}
+            onClose={() => setDirectPrintData(null)}
+          />
+        </Suspense>
       )}
     </DashboardShell>
   );

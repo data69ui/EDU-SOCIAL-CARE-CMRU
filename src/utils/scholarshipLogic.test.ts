@@ -67,10 +67,13 @@ import {
   buildUploadFileRequestPayload,
   clearCachedDatabaseState,
   DB_API_URL,
-  isDatabaseCacheFresh,
+  extractAllStudentRowsForSync,
   extractGoogleDriveFileId,
   hashPasswordClient,
   hydrateDatabasePayload,
+  indexUserInState,
+  isDatabaseCacheFresh,
+  removeUserFromStateIndex,
   serializeAdminOrUserRow,
   serializeApplicationRow,
   serializeGradeRow,
@@ -1327,4 +1330,180 @@ test('23. hydrateDatabasePayload shares unified timestamp and tracks cache fresh
   });
   assert.equal(state.admins[0].createdAt, state.loadedAt);
   assert.equal(state.students[0].user.createdAt, state.loadedAt);
+});
+
+test('24. O(1) lookup indices and WeakMap row serialization cache work and invalidate on mutation', () => {
+  const state = hydrateDatabasePayload({
+    Admins: [{ id: 'adm_admin', username: 'AdminRoot', email: 'admin@cmru.ac.th', fullName: 'ผู้ดูแล', role: 'admin' }],
+    Users: [{ id: 'tch_1', username: 'aj_somchai', fullName: 'อ.สมชาย', role: 'teacher' }],
+    Students: [
+      { id: 'stu_69000001', studentId: '69000001', fullName: 'นางสาวเอ บี', academicYear: '2569', yearLevel: 'ปี 1' },
+      { id: 'stu_69000002', studentId: '69000002', email: '69000002@g.cmru.ac.th', fullName: 'นายซี ดี', academicYear: '2569', yearLevel: 'ปี 2' },
+    ],
+  });
+
+  // O(1) index resolution
+  assert.equal(state.studentByNormalizedIdMap.get('69000001')?.id, 'stu_69000001');
+  assert.equal(state.studentByNormalizedIdMap.get('69000002@g.cmru.ac.th')?.id, 'stu_69000002');
+  assert.equal(state.staffByNormalizedKeyMap.get('admin:adminroot')?.id, 'adm_admin');
+  assert.equal(state.staffByNormalizedKeyMap.get('admin:admin@cmru.ac.th')?.id, 'adm_admin');
+  assert.equal(state.staffByNormalizedKeyMap.get('teacher:aj_somchai')?.id, 'tch_1');
+
+  // Dynamic index mutation helpers
+  const addedUser = {
+    id: 'tch_2',
+    role: 'teacher' as const,
+    username: 'AjNew',
+    fullName: 'อ.ใหม่',
+    authProvider: 'password' as const,
+    hasPassword: true,
+    createdAt: '2026-07-01T00:00:00.000Z',
+  };
+  indexUserInState(state, addedUser);
+  assert.equal(state.staffByNormalizedKeyMap.get('teacher:ajnew')?.id, 'tch_2');
+  removeUserFromStateIndex(state, addedUser);
+  assert.equal(state.staffByNormalizedKeyMap.get('teacher:ajnew'), undefined);
+
+  // WeakMap row cache returns exact object identity for unchanged records and refreshes mutated record
+  const firstSyncRows = extractAllStudentRowsForSync(state);
+  const secondSyncRows = extractAllStudentRowsForSync(state);
+  assert.equal(firstSyncRows[0], secondSyncRows[0]);
+  assert.equal(firstSyncRows[1], secondSyncRows[1]);
+
+  state.students[0] = {
+    ...state.students[0],
+    basicInfo: { ...state.students[0].basicInfo, gpax: '3.95' },
+  };
+  const thirdSyncRows = extractAllStudentRowsForSync(state);
+  assert.notEqual(thirdSyncRows[0], firstSyncRows[0]);
+  assert.equal(thirdSyncRows[0].gpax, '3.95');
+  assert.equal(thirdSyncRows[1], firstSyncRows[1]);
+});
+
+test('25. single-pass buildPublicOverviewStats aggregates multi-year, loan, GPAX, and volunteer hours accurately', () => {
+  const b1 = createEmptyBasicInfo('', 'กานดา', '69000001');
+  b1.academicYear = '2569';
+  b1.yearLevel = 'ปี 1';
+  b1.gpax = '3.50';
+  b1.hasStudentLoan = 'กู้';
+  b1.pdpaConsented = true;
+
+  const b2 = createEmptyBasicInfo('', 'สมชาย', '69000002');
+  b2.academicYear = '2570';
+  b2.yearLevel = 'ปี 2';
+  b2.gpax = '3.90';
+  b2.hasStudentLoan = 'ไม่กู้';
+  b2.statusColor = 'red';
+
+  const app1 = prefillApplicationFromBasicInfo(b1, null, 'stu_69000001');
+  app1.status = 'approved';
+
+  const recs: StudentFullRecord[] = [
+    {
+      user: {
+        id: 'stu_69000001',
+        role: 'student',
+        username: '69000001',
+        studentId: '69000001',
+        fullName: 'กานดา',
+        authProvider: 'student_id',
+        hasPassword: true,
+        createdAt: '2026-06-01T00:00:00.000Z',
+      },
+      basicInfo: b1,
+      application: app1,
+      grades: [
+        {
+          id: 'g1',
+          studentUserId: 'stu_69000001',
+          studentId: '69000001',
+          studentName: 'กานดา',
+          academicYear: '2569',
+          yearLevel: 'ปี 1',
+          semester: 'ภาคเรียนที่ 1',
+          gpa: '3.50',
+          attachments: [],
+          uploadedByRole: 'student',
+          uploadedByName: 'กานดา',
+          createdAt: '2026-06-03T00:00:00.000Z',
+          updatedAt: '2026-06-03T00:00:00.000Z',
+        },
+      ],
+      volunteers: [
+        {
+          id: 'v1',
+          studentUserId: 'stu_69000001',
+          studentId: '69000001',
+          studentName: 'กานดา',
+          academicYear: '2569',
+          activityTitle: 'อาสา',
+          activityDetail: 'ช่วยงาน',
+          learnings: 'ดี',
+          hours: 5,
+          activityDate: '2026-06-10',
+          dailyLifeApplication: 'อดทน',
+          photos: [],
+          approvalStatus: 'approved',
+          approvedHours: 5,
+          advisorNote: '',
+          createdAt: '2026-06-11T00:00:00.000Z',
+        },
+        {
+          id: 'v2',
+          studentUserId: 'stu_69000001',
+          studentId: '69000001',
+          studentName: 'กานดา',
+          academicYear: '2569',
+          activityTitle: 'อาสา 2',
+          activityDetail: 'ช่วยงาน',
+          learnings: 'ดี',
+          hours: 3,
+          activityDate: '2026-06-12',
+          dailyLifeApplication: 'อดทน',
+          photos: [],
+          approvalStatus: 'pending',
+          approvedHours: 0,
+          advisorNote: '',
+          createdAt: '2026-06-13T00:00:00.000Z',
+        },
+      ],
+    },
+    {
+      user: {
+        id: 'stu_69000002',
+        role: 'student',
+        username: '69000002',
+        studentId: '69000002',
+        fullName: 'สมชาย',
+        authProvider: 'student_id',
+        hasPassword: true,
+        createdAt: '2026-06-01T00:00:00.000Z',
+      },
+      basicInfo: b2,
+      application: null,
+      grades: [],
+      volunteers: [],
+    },
+  ];
+
+  const allStats = buildPublicOverviewStats(recs, 'all', 'all');
+  assert.equal(allStats.totalAllStudents, 2);
+  assert.equal(allStats.filteredTotal, 2);
+  assert.equal(allStats.approvedCount, 1);
+  assert.equal(allStats.draftOrNoAppCount, 1);
+  assert.equal(allStats.loanCount, 1);
+  assert.equal(allStats.pdpaConsentedCount, 1);
+  assert.equal(allStats.gradeRecordsCount, 1);
+  assert.equal(allStats.averageGpax, '3.70');
+  assert.equal(allStats.approvedVolunteerHours, 5);
+  assert.equal(allStats.pendingVolunteerHours, 3);
+  assert.deepEqual(allStats.colorStatusCounts, { red: 1, yellow: 0, green: 1 });
+  assert.equal(allStats.academicYearCounts.find((y) => y.academicYear === '2569')?.count, 1);
+  assert.equal(allStats.academicYearCounts.find((y) => y.academicYear === '2570')?.count, 1);
+
+  const filtered2569 = buildPublicOverviewStats(recs, '2569', 'all');
+  assert.equal(filtered2569.totalAllStudents, 2);
+  assert.equal(filtered2569.filteredTotal, 1);
+  assert.equal(filtered2569.approvedCount, 1);
+  assert.equal(filtered2569.averageGpax, '3.50');
 });

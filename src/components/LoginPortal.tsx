@@ -122,9 +122,9 @@ export function LoginPortal({
     setStudentIdInput(check.normalized);
     setStudentStep('password');
     setShowForgotHelp(false);
-    window.setTimeout(() => {
+    requestAnimationFrame(() => {
       studentPasswordRef.current?.focus();
-    }, 60);
+    });
   };
 
   const handleStudentLogin = async (e: React.FormEvent) => {

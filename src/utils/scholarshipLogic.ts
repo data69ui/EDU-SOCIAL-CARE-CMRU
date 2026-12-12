@@ -34,6 +34,8 @@ export const STATUS_COLOR_ORDER: Record<StudentStatusColor, number> = {
   green: 2,
 };
 
+const TH_COLLATOR = new Intl.Collator('th');
+
 export const ACADEMIC_YEARS: AcademicYear[] = [
   '2569',
   '2570',
@@ -667,11 +669,12 @@ export function sortStudentsByStatusColor<T extends StudentFullRecord>(records: 
     if (colorDiff !== 0) return colorDiff;
     const idA = a.basicInfo.studentId || a.user.studentId || '';
     const idB = b.basicInfo.studentId || b.user.studentId || '';
-    const idCmp = idA.localeCompare(idB, 'th');
-    if (idCmp !== 0) return idCmp;
+    if (idA !== idB) {
+      return idA < idB ? -1 : 1;
+    }
     const nameA = a.basicInfo.fullName || a.user.fullName || '';
     const nameB = b.basicInfo.fullName || b.user.fullName || '';
-    return nameA.localeCompare(nameB, 'th');
+    return TH_COLLATOR.compare(nameA, nameB);
   });
 }
 
@@ -1057,29 +1060,14 @@ export function buildPublicOverviewStats(
   filterAcademicYear: AcademicYear | 'all' = 'all',
   filterYearLevel: YearLevel | 'all' = 'all'
 ): PublicOverviewStats {
-  const yearFiltered = filterStudentRecords(allRecords, {
-    academicYear: filterAcademicYear,
-    yearLevel: 'all',
-  });
-
-  const yearLevelCounts = YEAR_LEVELS.map((yearLevel) => ({
-    yearLevel,
-    total: yearFiltered.filter(
-      (r) => (r.application?.yearLevel || r.basicInfo.yearLevel) === yearLevel
-    ).length,
-  }));
-
-  const academicYearCounts = ACADEMIC_YEARS.map((academicYear) => ({
-    academicYear,
-    count: allRecords.filter(
-      (r) => (r.application?.academicYear || r.basicInfo.academicYear) === academicYear
-    ).length,
-  })).filter((entry) => entry.count > 0 || entry.academicYear === '2569' || entry.academicYear === '2570');
-
-  const filtered = filterStudentRecords(allRecords, {
-    academicYear: filterAcademicYear,
-    yearLevel: filterYearLevel,
-  });
+  const yearLevelCountMap = new Map<YearLevel, number>();
+  for (const yl of YEAR_LEVELS) {
+    yearLevelCountMap.set(yl, 0);
+  }
+  const academicYearCountMap = new Map<AcademicYear, number>();
+  for (const ay of ACADEMIC_YEARS) {
+    academicYearCountMap.set(ay, 0);
+  }
 
   let approvedCount = 0;
   let pendingCount = 0;
@@ -1105,9 +1093,29 @@ export function buildPublicOverviewStats(
     });
   }
 
-  for (const rec of filtered) {
-    const yl = (rec.application?.yearLevel || rec.basicInfo.yearLevel || 'ปี 1') as YearLevel;
-    const bucket = bucketMap.get(yl);
+  const filtered: StudentFullRecord[] = [];
+  const colorStatusCounts = { red: 0, yellow: 0, green: 0 };
+
+  for (let i = 0; i < allRecords.length; i += 1) {
+    const rec = allRecords[i];
+    const appYear = (rec.application?.academicYear || rec.basicInfo.academicYear) as AcademicYear;
+    const appLevel = (rec.application?.yearLevel || rec.basicInfo.yearLevel || 'ปี 1') as YearLevel;
+
+    academicYearCountMap.set(appYear, (academicYearCountMap.get(appYear) || 0) + 1);
+
+    if (filterAcademicYear !== 'all' && appYear !== filterAcademicYear) {
+      continue;
+    }
+
+    yearLevelCountMap.set(appLevel, (yearLevelCountMap.get(appLevel) || 0) + 1);
+
+    if (filterYearLevel !== 'all' && appLevel !== filterYearLevel) {
+      continue;
+    }
+
+    filtered.push(rec);
+
+    const bucket = bucketMap.get(appLevel);
     const status = rec.application?.status;
     const hasLoan =
       rec.basicInfo.hasStudentLoan === 'กู้' ||
@@ -1143,12 +1151,16 @@ export function buildPublicOverviewStats(
       gpaxN += 1;
     }
 
-    const vol = calculateApprovedVolunteerHours(rec.volunteers);
-    approvedVolunteerHours += vol.approvedHours;
-    pendingVolunteerHours += vol.pendingHours;
+    for (let vIdx = 0; vIdx < rec.volunteers.length; vIdx += 1) {
+      const vol = rec.volunteers[vIdx];
+      if (vol.approvalStatus === 'approved') {
+        approvedVolunteerHours += Number(vol.approvedHours || vol.hours || 0);
+      } else if (vol.approvalStatus === 'pending') {
+        pendingVolunteerHours += Number(vol.hours || 0);
+      }
+    }
   }
 
-  const colorStatusCounts = { red: 0, yellow: 0, green: 0 };
   const studentStatusRows = sortStudentsByStatusColor(filtered).map((rec) => {
     const statusColor = resolveStudentStatusColor(rec);
     colorStatusCounts[statusColor] += 1;
@@ -1163,6 +1175,16 @@ export function buildPublicOverviewStats(
       statusColor,
     };
   });
+
+  const yearLevelCounts = YEAR_LEVELS.map((yearLevel) => ({
+    yearLevel,
+    total: yearLevelCountMap.get(yearLevel) || 0,
+  }));
+
+  const academicYearCounts = ACADEMIC_YEARS.map((academicYear) => ({
+    academicYear,
+    count: academicYearCountMap.get(academicYear) || 0,
+  })).filter((entry) => entry.count > 0 || entry.academicYear === '2569' || entry.academicYear === '2570');
 
   return {
     totalAllStudents: allRecords.length,

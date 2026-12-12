@@ -77,7 +77,7 @@ export function DashboardShell({
   const handleSelectItem = (key: string) => {
     onSelectNav(key);
     onSetMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const renderSidebarBody = () => (

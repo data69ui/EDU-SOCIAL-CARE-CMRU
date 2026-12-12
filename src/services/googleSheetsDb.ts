@@ -43,9 +43,39 @@ export interface HydratedDatabaseState {
   students: StudentFullRecord[];
   studentAuthMap: Map<string, StoredUserRecord>;
   allUsersMap: Map<string, StoredUserRecord>;
+  studentByNormalizedIdMap: Map<string, StoredUserRecord>;
+  staffByNormalizedKeyMap: Map<string, StoredUserRecord>;
   workspaceConfig: GoogleWorkspaceConfig;
   rawDatabase: GoogleSheetsDatabasePayload;
   loadedAt: string;
+}
+
+export function indexUserInState(state: HydratedDatabaseState, u: StoredUserRecord): void {
+  state.allUsersMap.set(u.id, u);
+  if (u.role === 'student') {
+    state.studentAuthMap.set(u.id, u);
+    if (u.studentId) state.studentByNormalizedIdMap.set(u.studentId.toLowerCase(), u);
+    if (u.username) state.studentByNormalizedIdMap.set(u.username.toLowerCase(), u);
+    if (u.email) state.studentByNormalizedIdMap.set(u.email.toLowerCase(), u);
+  } else {
+    if (u.username) state.staffByNormalizedKeyMap.set(`${u.role}:${u.username.toLowerCase()}`, u);
+    if (u.studentId) state.staffByNormalizedKeyMap.set(`${u.role}:${u.studentId.toLowerCase()}`, u);
+    if (u.email) state.staffByNormalizedKeyMap.set(`${u.role}:${u.email.toLowerCase()}`, u);
+  }
+}
+
+export function removeUserFromStateIndex(state: HydratedDatabaseState, u: StoredUserRecord): void {
+  state.allUsersMap.delete(u.id);
+  if (u.role === 'student') {
+    state.studentAuthMap.delete(u.id);
+    if (u.studentId) state.studentByNormalizedIdMap.delete(u.studentId.toLowerCase());
+    if (u.username) state.studentByNormalizedIdMap.delete(u.username.toLowerCase());
+    if (u.email) state.studentByNormalizedIdMap.delete(u.email.toLowerCase());
+  } else {
+    if (u.username) state.staffByNormalizedKeyMap.delete(`${u.role}:${u.username.toLowerCase()}`);
+    if (u.studentId) state.staffByNormalizedKeyMap.delete(`${u.role}:${u.studentId.toLowerCase()}`);
+    if (u.email) state.staffByNormalizedKeyMap.delete(`${u.role}:${u.email.toLowerCase()}`);
+  }
 }
 
 function getSubtleCrypto(): SubtleCrypto | null {
@@ -540,12 +570,28 @@ export function hydrateDatabasePayload(
   const users: StoredUserRecord[] = [];
   const allUsersMap = new Map<string, StoredUserRecord>();
   const studentAuthMap = new Map<string, StoredUserRecord>();
+  const studentByNormalizedIdMap = new Map<string, StoredUserRecord>();
+  const staffByNormalizedKeyMap = new Map<string, StoredUserRecord>();
+
+  const registerLookup = (u: StoredUserRecord) => {
+    allUsersMap.set(u.id, u);
+    if (u.role === 'student') {
+      studentAuthMap.set(u.id, u);
+      if (u.studentId) studentByNormalizedIdMap.set(u.studentId.toLowerCase(), u);
+      if (u.username) studentByNormalizedIdMap.set(u.username.toLowerCase(), u);
+      if (u.email) studentByNormalizedIdMap.set(u.email.toLowerCase(), u);
+    } else {
+      if (u.username) staffByNormalizedKeyMap.set(`${u.role}:${u.username.toLowerCase()}`, u);
+      if (u.studentId) staffByNormalizedKeyMap.set(`${u.role}:${u.studentId.toLowerCase()}`, u);
+      if (u.email) staffByNormalizedKeyMap.set(`${u.role}:${u.email.toLowerCase()}`, u);
+    }
+  };
 
   for (const row of db.Admins) {
     const parsed = parseUserRow(row, 'admin', hydrationNow);
     if (parsed) {
       admins.push(parsed);
-      allUsersMap.set(parsed.id, parsed);
+      registerLookup(parsed);
     }
   }
 
@@ -554,7 +600,10 @@ export function hydrateDatabasePayload(
     if (!parsed) continue;
     users.push(parsed);
     if (!allUsersMap.has(parsed.id)) {
-      allUsersMap.set(parsed.id, parsed);
+      registerLookup(parsed);
+    } else if (parsed.role !== 'student') {
+      if (parsed.username) staffByNormalizedKeyMap.set(`${parsed.role}:${parsed.username.toLowerCase()}`, parsed);
+      if (parsed.email) staffByNormalizedKeyMap.set(`${parsed.role}:${parsed.email.toLowerCase()}`, parsed);
     }
   }
 
@@ -755,8 +804,7 @@ export function hydrateDatabasePayload(
     if (seenStudentUserIds.has(parsedUser.id)) continue;
     seenStudentUserIds.add(parsedUser.id);
 
-    studentAuthMap.set(parsedUser.id, parsedUser);
-    allUsersMap.set(parsedUser.id, parsedUser);
+    registerLookup(parsedUser);
 
     const parsedBasic = safeParseJson<Partial<BasicInfoData> | null>(row.basicInfoJson, null);
     const baseEmpty = createEmptyBasicInfo(
@@ -826,24 +874,38 @@ export function hydrateDatabasePayload(
 
     const userGrades = gradesByUserId.get(parsedUser.id) || [];
     const sidGrades = sid ? gradesByStudentId.get(sid) || [] : [];
-    const gradeMap = new Map<string, GradeRecord>();
-    for (const g of [...userGrades, ...sidGrades]) {
-      gradeMap.set(g.id, g);
+    let resolvedGrades: GradeRecord[];
+    if (sidGrades.length === 0) {
+      resolvedGrades = userGrades;
+    } else if (userGrades.length === 0) {
+      resolvedGrades = sidGrades;
+    } else {
+      const gradeMap = new Map<string, GradeRecord>();
+      for (const g of userGrades) gradeMap.set(g.id, g);
+      for (const g of sidGrades) gradeMap.set(g.id, g);
+      resolvedGrades = Array.from(gradeMap.values());
     }
 
     const userVols = volunteersByUserId.get(parsedUser.id) || [];
     const sidVols = sid ? volunteersByStudentId.get(sid) || [] : [];
-    const volMap = new Map<string, VolunteerRecord>();
-    for (const v of [...userVols, ...sidVols]) {
-      volMap.set(v.id, v);
+    let resolvedVols: VolunteerRecord[];
+    if (sidVols.length === 0) {
+      resolvedVols = userVols;
+    } else if (userVols.length === 0) {
+      resolvedVols = sidVols;
+    } else {
+      const volMap = new Map<string, VolunteerRecord>();
+      for (const v of userVols) volMap.set(v.id, v);
+      for (const v of sidVols) volMap.set(v.id, v);
+      resolvedVols = Array.from(volMap.values());
     }
 
     students.push({
       user: toPublicUserAccount(parsedUser),
       basicInfo,
       application,
-      grades: Array.from(gradeMap.values()),
-      volunteers: Array.from(volMap.values()),
+      grades: resolvedGrades,
+      volunteers: resolvedVols,
     });
   }
 
@@ -872,6 +934,8 @@ export function hydrateDatabasePayload(
     students,
     studentAuthMap,
     allUsersMap,
+    studentByNormalizedIdMap,
+    staffByNormalizedKeyMap,
     workspaceConfig,
     rawDatabase: db,
     loadedAt: hydrationNow,
@@ -886,7 +950,7 @@ export function getCachedDatabaseState(): HydratedDatabaseState | null {
   return cachedState;
 }
 
-export function isDatabaseCacheFresh(maxAgeMs = 45_000): boolean {
+export function isDatabaseCacheFresh(maxAgeMs = 180_000): boolean {
   return Boolean(cachedState && Date.now() - lastLoadedAtMs <= maxAgeMs);
 }
 
@@ -1146,12 +1210,31 @@ export async function uploadFileToSheetsDrive(
   };
 }
 
+const serializedStudentRowCache = new WeakMap<
+  BasicInfoData,
+  { authSig: string; row: SheetRecordRow }
+>();
+const serializedAppRowCache = new WeakMap<ScholarshipApplicationData, SheetRecordRow>();
+const serializedGradeRowCache = new WeakMap<GradeRecord, SheetRecordRow>();
+const serializedVolunteerRowCache = new WeakMap<VolunteerRecord, SheetRecordRow>();
+
+function getAuthSignature(u: StoredUserRecord): string {
+  return `${u.fullName}|${u.studentId || ''}|${u.email || ''}|${u.passwordHash || ''}|${u.plainPasswordFallback || ''}|${Boolean(u.mustChangePassword)}|${u.failedLoginAttempts || 0}|${u.lockedUntil || ''}`;
+}
+
 export function extractAllStudentRowsForSync(state: HydratedDatabaseState): SheetRecordRow[] {
   return state.students.map((s) => {
     const storedAuth = state.studentAuthMap.get(s.user.id) || {
       ...s.user,
     };
-    return serializeStudentRow(storedAuth, s.basicInfo);
+    const authSig = getAuthSignature(storedAuth);
+    const cached = serializedStudentRowCache.get(s.basicInfo);
+    if (cached && cached.authSig === authSig) {
+      return cached.row;
+    }
+    const row = serializeStudentRow(storedAuth, s.basicInfo);
+    serializedStudentRowCache.set(s.basicInfo, { authSig, row });
+    return row;
   });
 }
 
@@ -1159,7 +1242,12 @@ export function extractAllApplicationRowsForSync(state: HydratedDatabaseState): 
   const rows: SheetRecordRow[] = [];
   for (const s of state.students) {
     if (s.application) {
-      rows.push(serializeApplicationRow(s.application));
+      let row = serializedAppRowCache.get(s.application);
+      if (!row) {
+        row = serializeApplicationRow(s.application);
+        serializedAppRowCache.set(s.application, row);
+      }
+      rows.push(row);
     }
   }
   return rows;
@@ -1169,7 +1257,12 @@ export function extractAllGradeRowsForSync(state: HydratedDatabaseState): SheetR
   const rows: SheetRecordRow[] = [];
   for (const s of state.students) {
     for (const g of s.grades) {
-      rows.push(serializeGradeRow(g));
+      let row = serializedGradeRowCache.get(g);
+      if (!row) {
+        row = serializeGradeRow(g);
+        serializedGradeRowCache.set(g, row);
+      }
+      rows.push(row);
     }
   }
   return rows;
@@ -1179,7 +1272,12 @@ export function extractAllVolunteerRowsForSync(state: HydratedDatabaseState): Sh
   const rows: SheetRecordRow[] = [];
   for (const s of state.students) {
     for (const v of s.volunteers) {
-      rows.push(serializeVolunteerRow(v));
+      let row = serializedVolunteerRowCache.get(v);
+      if (!row) {
+        row = serializeVolunteerRow(v);
+        serializedVolunteerRowCache.set(v, row);
+      }
+      rows.push(row);
     }
   }
   return rows;
