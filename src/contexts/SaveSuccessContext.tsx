@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import { CheckCircle2, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
-const AUTO_CLOSE_MS = 3000;
+const AUTO_CLOSE_MS = 1800;
 
 interface SaveSuccessPayload {
   id: number;
@@ -88,31 +88,20 @@ export function SaveSuccessProvider({ children }: { children: ReactNode }) {
     };
   }, [popup, isPaused, closePopup]);
 
-  const modalNode = (
-    <AnimatePresence>
-      {popup && (
-        <motion.div
-          key="save-success-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="save-success-modal-title"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: 'easeOut' }}
-          style={{ willChange: 'opacity' }}
-          className="no-print fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/55 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closePopup();
-          }}
-        >
+  const toastNode = (
+    <div className="no-print pointer-events-none fixed inset-x-0 top-4 z-[90] flex justify-center px-4">
+      <AnimatePresence mode="wait">
+        {popup && (
           <motion.div
             key={popup.id}
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 10 }}
-            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 6 }}
+            role="status"
+            aria-live="polite"
+            aria-labelledby="save-success-modal-title"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.97 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
             transition={{
-              duration: prefersReducedMotion ? 0.01 : 0.18,
+              duration: prefersReducedMotion ? 0.01 : 0.12,
               ease: [0.16, 1, 0.3, 1],
             }}
             style={{ willChange: 'transform, opacity' }}
@@ -124,52 +113,36 @@ export function SaveSuccessProvider({ children }: { children: ReactNode }) {
                 setIsPaused(false);
               }
             }}
-            className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white p-6 text-center shadow-2xl dark:border-[#334155] dark:bg-[#1E293B]"
+            className="pointer-events-auto relative flex w-full max-w-md items-start gap-3 overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white px-4 py-3.5 shadow-xl dark:border-[#334155] dark:bg-[#1E293B]"
           >
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] text-[#16A34A] dark:border-[#166534] dark:bg-[#143322] dark:text-[#4ADE80]">
+              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+            </div>
+
+            <div className="min-w-0 flex-1 pr-6">
+              <h3
+                id="save-success-modal-title"
+                className="font-display text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]"
+              >
+                {popup.title}
+              </h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-[#475569] dark:text-[#CBD5E1]">
+                {popup.message}
+              </p>
+            </div>
+
             <button
               type="button"
               onClick={closePopup}
-              aria-label="ปิดหน้าต่างแจ้งเตือน"
-              className="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-[#64748B] hover:bg-[#F4F8FC] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:bg-[#334155] dark:hover:text-[#F1F5F9] transition-colors"
+              aria-label="ปิดการแจ้งเตือน"
+              className="absolute right-2.5 top-2.5 rounded-lg p-1.5 text-[#64748B] hover:bg-[#F4F8FC] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:bg-[#334155] dark:hover:text-[#F1F5F9] transition-colors"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <motion.div
-              initial={prefersReducedMotion ? false : { scale: 0.85, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] text-[#16A34A] dark:border-[#166534] dark:bg-[#143322] dark:text-[#4ADE80]"
-            >
-              <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
-            </motion.div>
-
-            <h3
-              id="save-success-modal-title"
-              className="font-display text-lg font-bold text-[#0F172A] dark:text-[#F1F5F9]"
-            >
-              {popup.title}
-            </h3>
-
-            <p className="mt-2 text-sm leading-relaxed text-[#475569] dark:text-[#CBD5E1]">
-              {popup.message}
-            </p>
-
-            <div className="mt-5 flex justify-center">
-              <button
-                type="button"
-                autoFocus
-                onClick={closePopup}
-                className="min-w-[132px] rounded-xl bg-[#1E3A8A] px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#172554] dark:bg-[#2563EB] dark:text-white dark:hover:bg-[#1D4ED8] transition-colors"
-              >
-                ตกลง
-              </button>
-            </div>
-
-            {/* Smooth GPU-composited 3-second auto-close progress bar */}
             <div
               aria-hidden="true"
-              className="absolute inset-x-0 bottom-0 h-1 bg-[#E2E8F0] dark:bg-[#334155]"
+              className="absolute inset-x-0 bottom-0 h-0.5 bg-[#E2E8F0] dark:bg-[#334155]"
             >
               <motion.div
                 key={`bar-${popup.id}-${isPaused ? 'paused' : 'run'}`}
@@ -188,15 +161,15 @@ export function SaveSuccessProvider({ children }: { children: ReactNode }) {
               />
             </div>
           </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        )}
+      </AnimatePresence>
+    </div>
   );
 
   return (
     <SaveSuccessContext.Provider value={{ showSaveSuccess }}>
       {children}
-      {typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode}
+      {typeof document !== 'undefined' ? createPortal(toastNode, document.body) : toastNode}
     </SaveSuccessContext.Provider>
   );
 }

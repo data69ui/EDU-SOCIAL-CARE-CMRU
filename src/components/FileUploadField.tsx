@@ -56,11 +56,9 @@ export function FileUploadField({
 
     setUploading(true);
     try {
-      const uploaded: UploadedFileMeta[] = [];
-      for (const file of selected) {
-        const meta = await api.uploadFile(file, studentId);
-        uploaded.push(meta);
-      }
+      const uploaded = await Promise.all(
+        selected.map((file) => api.uploadFile(file, studentId))
+      );
       if (!multiple) {
         onChange(uploaded.slice(0, 1));
       } else {

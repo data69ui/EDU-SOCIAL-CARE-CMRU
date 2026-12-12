@@ -618,16 +618,16 @@ export function StudentProfilePrintView({
       aria-label="ตัวอย่างหน้าก่อนพิมพ์เอกสารสรุปประวัตินักศึกษาขอรับทุนการศึกษา"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: 'easeOut' }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.1, ease: 'easeOut' }}
       style={{ willChange: 'opacity' }}
-      className="printing-profile-root fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/65 backdrop-blur-[2px] p-3 sm:p-5 print:static print:bg-white print:p-0"
+      className="printing-profile-root fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/65 p-3 sm:p-5 print:static print:bg-white print:p-0"
     >
       <style>{`@media print { @page { size: A4 ${orientation}; margin: 10mm; } }`}</style>
 
       <motion.div
-        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 8 }}
+        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.985, y: 4 }}
         animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: prefersReducedMotion ? 0.01 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: prefersReducedMotion ? 0.01 : 0.11, ease: [0.16, 1, 0.3, 1] }}
         style={{ willChange: 'transform, opacity' }}
         className="mx-auto max-w-[1140px] rounded-2xl bg-[#F4F8FC] dark:bg-[#0B1120] p-4 sm:p-6 shadow-2xl border border-[#DCE6F2] dark:border-[#1E293B] print:max-w-none print:rounded-none print:border-0 print:bg-white print:p-0 print:shadow-none space-y-4"
       >

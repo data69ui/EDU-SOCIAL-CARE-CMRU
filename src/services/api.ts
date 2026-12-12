@@ -47,6 +47,7 @@ import {
   getCachedDatabaseState,
   getSessionCurrentUserId,
   hashPasswordClient,
+  isDatabaseCacheFresh,
   loadAllDatabaseFromSheets,
   serializeAdminOrUserRow,
   serializeScholarshipRows,
@@ -60,6 +61,10 @@ import {
 
 async function ensureState(forceRefresh = false): Promise<HydratedDatabaseState> {
   return loadAllDatabaseFromSheets(forceRefresh);
+}
+
+async function ensureRecentState(maxAgeMs = 45_000): Promise<HydratedDatabaseState> {
+  return ensureState(!isDatabaseCacheFresh(maxAgeMs));
 }
 
 function getTeacherNamesFromState(state: HydratedDatabaseState): string[] {
@@ -242,7 +247,7 @@ export const api = {
     confirmPassword?: string;
     fullName: string;
   }): Promise<{ user: UserAccount }> {
-    const state = await ensureState(true);
+    const state = await ensureRecentState();
     if (state.admins.length > 0 || state.users.some((u) => u.role === 'admin')) {
       throw new Error('ระบบได้ตั้งค่าผู้ดูแลระบบครั้งแรกเรียบร้อยแล้ว กรุณาเข้าสู่ระบบตามปกติ');
     }
@@ -283,7 +288,7 @@ export const api = {
     password: string;
     fullName: string;
   }): Promise<{ user: UserAccount }> {
-    const state = await ensureState(true);
+    const state = await ensureRecentState();
     const username = String(payload.username || '').trim().toLowerCase();
     const fullName = clampPayloadText(payload.fullName || '', 120).trim();
     const password = String(payload.password || '');
@@ -337,7 +342,7 @@ export const api = {
     yearLevel?: YearLevel;
     academicYear?: AcademicYear;
   }): Promise<{ user: UserAccount }> {
-    const state = await ensureState(true);
+    const state = await ensureRecentState();
     const check = validateStudentRegistrationPayload({
       studentId: payload.studentId,
       fullName: payload.fullName,
@@ -402,25 +407,33 @@ export const api = {
     studentId: string;
     password: string;
   }): Promise<{ user: UserAccount }> {
-    const state = await ensureState(true);
     const idCheck = validateStudentId(payload.studentId);
     if (!idCheck.valid) {
       throw new Error(idCheck.error || 'รหัสนักศึกษาไม่ถูกต้อง');
     }
 
     const normalizedId = idCheck.normalized.toLowerCase();
-    const match =
-      Array.from(state.studentAuthMap.values()).find(
+    const findStudentMatch = (targetState: HydratedDatabaseState) =>
+      Array.from(targetState.studentAuthMap.values()).find(
         (u) =>
           (u.studentId || '').toLowerCase() === normalizedId ||
           u.username.toLowerCase() === normalizedId
       ) ||
-      state.users.find(
+      targetState.users.find(
         (u) =>
           u.role === 'student' &&
           ((u.studentId || '').toLowerCase() === normalizedId ||
             u.username.toLowerCase() === normalizedId)
       );
+
+    const wasFresh = isDatabaseCacheFresh(45_000);
+    let state = await ensureRecentState();
+    let match = findStudentMatch(state);
+
+    if (!match && wasFresh && !isDatabaseCacheFresh(5_000)) {
+      state = await ensureState(true);
+      match = findStudentMatch(state);
+    }
 
     if (!match) {
       throw new Error('ไม่พบบัญชีรหัสนักศึกษานี้ในระบบ กรุณากดสมัครสมาชิกหรือติดต่อผู้ดูแลระบบ');
@@ -466,21 +479,31 @@ export const api = {
     username: string;
     password: string;
   }): Promise<{ user: UserAccount }> {
-    const state = await ensureState(true);
     const username = String(payload.username || '').trim().toLowerCase();
-    const candidates =
-      payload.role === 'admin'
-        ? [...state.admins, ...state.users.filter((u) => u.role === 'admin')]
-        : payload.role === 'teacher'
-          ? state.users.filter((u) => u.role === 'teacher')
-          : Array.from(state.studentAuthMap.values());
+    const findUserMatch = (targetState: HydratedDatabaseState) => {
+      const candidates =
+        payload.role === 'admin'
+          ? [...targetState.admins, ...targetState.users.filter((u) => u.role === 'admin')]
+          : payload.role === 'teacher'
+            ? targetState.users.filter((u) => u.role === 'teacher')
+            : Array.from(targetState.studentAuthMap.values());
 
-    const match = candidates.find(
-      (u) =>
-        u.username.toLowerCase() === username ||
-        (u.studentId && u.studentId.toLowerCase() === username) ||
-        (u.email && u.email.toLowerCase() === username)
-    );
+      return candidates.find(
+        (u) =>
+          u.username.toLowerCase() === username ||
+          (u.studentId && u.studentId.toLowerCase() === username) ||
+          (u.email && u.email.toLowerCase() === username)
+      );
+    };
+
+    const wasFresh = isDatabaseCacheFresh(45_000);
+    let state = await ensureRecentState();
+    let match = findUserMatch(state);
+
+    if (!match && wasFresh && !isDatabaseCacheFresh(5_000)) {
+      state = await ensureState(true);
+      match = findUserMatch(state);
+    }
 
     if (!match) {
       throw new Error('ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง');
@@ -885,8 +908,32 @@ export const api = {
     let updatedCount = 0;
     let skippedCount = 0;
     const errors: string[] = [];
+    const batchNow = new Date().toISOString();
 
-    for (const row of rows) {
+    const shouldHashDefaultAll = rows.length <= 20;
+    const preHashedMap = new Map<string, string>();
+    const passwordJobs: Array<{ key: string; raw: string }> = [];
+    rows.forEach((row, idx) => {
+      const idCheck = validateStudentId(row.studentId);
+      if (!idCheck.valid) return;
+      const sid = idCheck.normalized;
+      if (row.password) {
+        passwordJobs.push({ key: `pwd_${idx}_${sid}`, raw: row.password });
+      } else if (shouldHashDefaultAll) {
+        const def = buildDefaultStudentPassword(sid);
+        if (def) passwordJobs.push({ key: `def_${idx}_${sid}`, raw: def });
+      }
+    });
+    for (let i = 0; i < passwordJobs.length; i += 25) {
+      const chunk = passwordJobs.slice(i, i + 25);
+      const hashedChunk = await Promise.all(
+        chunk.map((job) => hashPasswordClient(job.raw).then((hash) => [job.key, hash] as const))
+      );
+      hashedChunk.forEach(([k, h]) => preHashedMap.set(k, h));
+    }
+
+    for (let idx = 0; idx < rows.length; idx += 1) {
+      const row = rows[idx];
       const idCheck = validateStudentId(row.studentId);
       if (!idCheck.valid) {
         skippedCount += 1;
@@ -909,7 +956,7 @@ export const api = {
         if (row.fullName) authUser.fullName = row.fullName;
         if (row.email) authUser.email = row.email;
         if (row.password) {
-          authUser.passwordHash = await hashPasswordClient(row.password);
+          authUser.passwordHash = preHashedMap.get(`pwd_${idx}_${sid}`) || '';
           authUser.plainPasswordFallback = undefined;
           authUser.hasPassword = true;
           authUser.mustChangePassword = true;
@@ -936,10 +983,13 @@ export const api = {
         };
         updatedCount += 1;
       } else {
-        const now = new Date().toISOString();
         const rawPassword = row.password || buildDefaultStudentPassword(sid);
-        const shouldHashNow = Boolean(row.password) || rows.length <= 20;
-        const passwordHash = shouldHashNow ? await hashPasswordClient(rawPassword) : '';
+        const shouldHashNow = Boolean(row.password) || shouldHashDefaultAll;
+        const passwordHash = row.password
+          ? preHashedMap.get(`pwd_${idx}_${sid}`) || ''
+          : shouldHashDefaultAll
+            ? preHashedMap.get(`def_${idx}_${sid}`) || ''
+            : '';
         const userId = `stu_${sid}`;
         const studentUser: StoredUserRecord = {
           id: userId,
@@ -952,7 +1002,7 @@ export const api = {
           hasPassword: true,
           mustChangePassword: true,
           failedLoginAttempts: 0,
-          createdAt: now,
+          createdAt: batchNow,
           passwordHash,
           ...(shouldHashNow ? {} : { plainPasswordFallback: rawPassword }),
         };

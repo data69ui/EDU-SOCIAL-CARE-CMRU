@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyOptimisticApplicationReview,
+  applyOptimisticStudentStatusColor,
+  applyOptimisticVolunteerReview,
   buildDefaultStudentPassword,
   buildPublicOverviewStats,
   buildReceivedScholarshipsFromChecklist,
@@ -62,7 +65,9 @@ import {
   buildDriveImagePreviewUrl,
   buildSyncTableRequestPayload,
   buildUploadFileRequestPayload,
+  clearCachedDatabaseState,
   DB_API_URL,
+  isDatabaseCacheFresh,
   extractGoogleDriveFileId,
   hashPasswordClient,
   hydrateDatabasePayload,
@@ -1243,4 +1248,83 @@ test('21. canAccessScholarshipOverview blocks unauthenticated guests and allows 
   assert.equal(canAccessScholarshipOverview({ role: 'admin' }), true);
 });
 
+test('22. optimistic updaters update status color, application review, and volunteer log deterministically without mutating originals', () => {
+  const b1 = createEmptyBasicInfo('', 'สมชาย ใจดี', '69000011');
+  const original: StudentFullRecord[] = [
+    {
+      user: {
+        id: 'stu_69000011',
+        role: 'student',
+        username: '69000011',
+        studentId: '69000011',
+        fullName: 'สมชาย ใจดี',
+        authProvider: 'student_id',
+        hasPassword: true,
+        createdAt: '2026-06-01T00:00:00.000Z',
+      },
+      basicInfo: b1,
+      application: null,
+      grades: [],
+      volunteers: [
+        {
+          id: 'vol_1',
+          studentUserId: 'stu_69000011',
+          studentId: '69000011',
+          studentName: 'สมชาย ใจดี',
+          academicYear: '2569',
+          activityTitle: 'ปลูกป่าชุมชน',
+          activityDetail: 'ร่วมปลูกต้นไม้',
+          learnings: 'จิตสาธารณะ',
+          hours: 6,
+          activityDate: '2026-07-10',
+          dailyLifeApplication: 'รักษาสิ่งแวดล้อม',
+          photos: [],
+          approvalStatus: 'pending',
+          approvedHours: 0,
+          advisorNote: '',
+          createdAt: '2026-07-11T00:00:00.000Z',
+        },
+      ],
+    },
+  ];
 
+  const withColor = applyOptimisticStudentStatusColor(original, 'stu_69000011', 'red');
+  assert.equal(withColor[0].basicInfo.statusColor, 'red');
+  assert.equal(original[0].basicInfo.statusColor, undefined);
+
+  const withReview = applyOptimisticApplicationReview(
+    withColor,
+    'stu_69000011',
+    { status: 'approved', advisorComment: 'ผ่านเกณฑ์' },
+    'อาจารย์กนก',
+    '2026-07-12T10:00:00.000Z'
+  );
+  assert.equal(withReview[0].application?.status, 'approved');
+  assert.equal(withReview[0].application?.advisorComment, 'ผ่านเกณฑ์');
+  assert.equal(withReview[0].application?.reviewedBy, 'อาจารย์กนก');
+  assert.equal(original[0].application, null);
+
+  const withVol = applyOptimisticVolunteerReview(
+    withReview,
+    'vol_1',
+    { approvalStatus: 'approved', approvedHours: 6, advisorNote: 'อนุมัติ 6 ชม.' },
+    'อาจารย์กนก',
+    '2026-07-12T10:05:00.000Z'
+  );
+  assert.equal(withVol[0].volunteers[0].approvalStatus, 'approved');
+  assert.equal(withVol[0].volunteers[0].approvedHours, 6);
+  assert.equal(withVol[0].volunteers[0].reviewedBy, 'อาจารย์กนก');
+  assert.equal(original[0].volunteers[0].approvalStatus, 'pending');
+});
+
+test('23. hydrateDatabasePayload shares unified timestamp and tracks cache freshness cleanly', () => {
+  clearCachedDatabaseState();
+  assert.equal(isDatabaseCacheFresh(), false);
+
+  const state = hydrateDatabasePayload({
+    Admins: [{ id: 'adm_admin', username: 'admin', fullName: 'ผู้ดูแล', role: 'admin' }],
+    Students: [{ id: 'stu_69000001', studentId: '69000001', fullName: 'นางสาวก ข', academicYear: '2569', yearLevel: 'ปี 1' }],
+  });
+  assert.equal(state.admins[0].createdAt, state.loadedAt);
+  assert.equal(state.students[0].user.createdAt, state.loadedAt);
+});

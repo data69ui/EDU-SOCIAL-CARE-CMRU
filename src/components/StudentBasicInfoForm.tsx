@@ -336,19 +336,19 @@ export function StudentBasicInfoForm({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.01 : 0.15, ease: 'easeOut' }}
+          transition={{ duration: prefersReducedMotion ? 0.01 : 0.1, ease: 'easeOut' }}
           style={{ willChange: 'opacity' }}
           onClick={(e) => {
             if (!deletingAccount && e.target === e.currentTarget) setShowDeleteConfirm(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4"
         >
           <motion.div
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
             animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 2 }}
             transition={{
-              duration: prefersReducedMotion ? 0.01 : 0.17,
+              duration: prefersReducedMotion ? 0.01 : 0.11,
               ease: [0.16, 1, 0.3, 1],
             }}
             style={{ willChange: 'transform, opacity' }}
@@ -1328,19 +1328,19 @@ export function StudentBasicInfoForm({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.01 : 0.15, ease: 'easeOut' }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.1, ease: 'easeOut' }}
             style={{ willChange: 'opacity' }}
             onClick={(e) => {
               if (e.target === e.currentTarget) setShowGpaModal(false);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4"
           >
             <motion.div
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
               animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 2 }}
               transition={{
-                duration: prefersReducedMotion ? 0.01 : 0.17,
+                duration: prefersReducedMotion ? 0.01 : 0.11,
                 ease: [0.16, 1, 0.3, 1],
               }}
               style={{ willChange: 'transform, opacity' }}

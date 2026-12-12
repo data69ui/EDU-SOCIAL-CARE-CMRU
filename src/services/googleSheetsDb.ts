@@ -237,7 +237,11 @@ function asNumber(val: unknown, defaultVal = 0): number {
   return Number.isFinite(n) ? n : defaultVal;
 }
 
-function buildFileMetaFromUrl(url: string, fallbackName = 'uploaded-file'): UploadedFileMeta {
+function buildFileMetaFromUrl(
+  url: string,
+  fallbackName = 'uploaded-file',
+  fallbackNowIso = new Date().toISOString()
+): UploadedFileMeta {
   const trimmed = url.trim();
   const driveFileId = extractGoogleDriveFileId(trimmed);
   return {
@@ -246,14 +250,18 @@ function buildFileMetaFromUrl(url: string, fallbackName = 'uploaded-file'): Uplo
     size: 0,
     mimeType: trimmed.toLowerCase().includes('.pdf') ? 'application/pdf' : 'image/jpeg',
     url: trimmed,
-    uploadedAt: new Date().toISOString(),
+    uploadedAt: fallbackNowIso,
     storageProvider: 'google_drive',
     ...(driveFileId ? { driveFileId } : {}),
     driveWebViewLink: trimmed,
   };
 }
 
-function parseUrlListToMeta(rawUrls: unknown, labelPrefix: string): UploadedFileMeta[] {
+function parseUrlListToMeta(
+  rawUrls: unknown,
+  labelPrefix: string,
+  fallbackNowIso = new Date().toISOString()
+): UploadedFileMeta[] {
   const raw = String(rawUrls ?? '').trim();
   if (!raw) return [];
   if (raw.startsWith('[')) {
@@ -261,7 +269,7 @@ function parseUrlListToMeta(rawUrls: unknown, labelPrefix: string): UploadedFile
     return parsed
       .map((item, idx) => {
         if (typeof item === 'string' && item.trim()) {
-          return buildFileMetaFromUrl(item, `${labelPrefix}-${idx + 1}`);
+          return buildFileMetaFromUrl(item, `${labelPrefix}-${idx + 1}`, fallbackNowIso);
         }
         if (item && typeof item === 'object' && 'url' in item) {
           return item as UploadedFileMeta;
@@ -274,7 +282,7 @@ function parseUrlListToMeta(rawUrls: unknown, labelPrefix: string): UploadedFile
     .split(/[\n,]+/)
     .map((s) => s.trim())
     .filter(Boolean)
-    .map((u, idx) => buildFileMetaFromUrl(u, `${labelPrefix}-${idx + 1}`));
+    .map((u, idx) => buildFileMetaFromUrl(u, `${labelPrefix}-${idx + 1}`, fallbackNowIso));
 }
 
 export function formatFileUrlsColumn(files: UploadedFileMeta[] | null | undefined): string {
@@ -305,7 +313,8 @@ function toPublicUserAccount(u: StoredUserRecord): UserAccount {
 
 function parseUserRow(
   row: SheetRecordRow,
-  defaultRole: UserRole
+  defaultRole: UserRole,
+  fallbackNowIso = new Date().toISOString()
 ): StoredUserRecord | null {
   const studentIdRaw = String(row.studentId ?? '').trim();
   const usernameRaw = String(row.username ?? studentIdRaw ?? row.email ?? '').trim().toLowerCase();
@@ -345,7 +354,7 @@ function parseUserRow(
     passwordChangedAt: String(row.passwordChangedAt ?? '').trim() || undefined,
     failedLoginAttempts: asNumber(row.failedLoginAttempts, 0),
     lockedUntil: String(row.lockedUntil ?? '').trim() || undefined,
-    createdAt: String(row.createdAt ?? '').trim() || new Date().toISOString(),
+    createdAt: String(row.createdAt ?? '').trim() || fallbackNowIso,
     passwordHash,
     plainPasswordFallback: plainFallback,
   };
@@ -515,6 +524,7 @@ export function serializeSettingsRows(config: GoogleWorkspaceConfig): SheetRecor
 export function hydrateDatabasePayload(
   rawDb: Partial<GoogleSheetsDatabasePayload> | undefined | null
 ): HydratedDatabaseState {
+  const hydrationNow = new Date().toISOString();
   const db: GoogleSheetsDatabasePayload = {
     Admins: Array.isArray(rawDb?.Admins) ? rawDb!.Admins : [],
     Users: Array.isArray(rawDb?.Users) ? rawDb!.Users : [],
@@ -532,7 +542,7 @@ export function hydrateDatabasePayload(
   const studentAuthMap = new Map<string, StoredUserRecord>();
 
   for (const row of db.Admins) {
-    const parsed = parseUserRow(row, 'admin');
+    const parsed = parseUserRow(row, 'admin', hydrationNow);
     if (parsed) {
       admins.push(parsed);
       allUsersMap.set(parsed.id, parsed);
@@ -540,7 +550,7 @@ export function hydrateDatabasePayload(
   }
 
   for (const row of db.Users) {
-    const parsed = parseUserRow(row, 'teacher');
+    const parsed = parseUserRow(row, 'teacher', hydrationNow);
     if (!parsed) continue;
     users.push(parsed);
     if (!allUsersMap.has(parsed.id)) {
@@ -643,16 +653,16 @@ export function hydrateDatabasePayload(
       financialProblemDetail: '',
       scholarshipNecessityDetail: '',
       expectedBenefitDetail: '',
-      indoorHousePhotos: parseUrlListToMeta(row.indoorHousePhotoUrls, 'indoor-house'),
-      indoorFamilyPhotos: parseUrlListToMeta(row.indoorFamilyPhotoUrls, 'indoor-family'),
-      outdoorHousePhotos: parseUrlListToMeta(row.outdoorHousePhotoUrls, 'outdoor-house'),
-      outdoorFamilyPhotos: parseUrlListToMeta(row.outdoorFamilyPhotoUrls, 'outdoor-family'),
+      indoorHousePhotos: parseUrlListToMeta(row.indoorHousePhotoUrls, 'indoor-house', hydrationNow),
+      indoorFamilyPhotos: parseUrlListToMeta(row.indoorFamilyPhotoUrls, 'indoor-family', hydrationNow),
+      outdoorHousePhotos: parseUrlListToMeta(row.outdoorHousePhotoUrls, 'outdoor-house', hydrationNow),
+      outdoorFamilyPhotos: parseUrlListToMeta(row.outdoorFamilyPhotoUrls, 'outdoor-family', hydrationNow),
       status: (String(row.status ?? 'draft').trim() as ScholarshipApplicationData['status']) || 'draft',
       advisorComment: String(row.advisorComment ?? ''),
       reviewedBy: String(row.reviewedBy ?? '') || undefined,
       reviewedAt: String(row.reviewedAt ?? '') || undefined,
       submittedAt: String(row.submittedAt ?? '') || undefined,
-      updatedAt: String(row.updatedAt ?? '') || new Date().toISOString(),
+      updatedAt: String(row.updatedAt ?? '') || hydrationNow,
     };
     applicationsByUserId.set(fallbackApp.studentUserId, fallbackApp);
     if (studentId) applicationsByStudentId.set(studentId, fallbackApp);
@@ -663,7 +673,7 @@ export function hydrateDatabasePayload(
   for (const row of db.Grades) {
     const attachments = safeParseJson<UploadedFileMeta[]>(
       row.attachmentsJson,
-      parseUrlListToMeta(row.attachmentUrls, 'grade')
+      parseUrlListToMeta(row.attachmentUrls, 'grade', hydrationNow)
     );
     const grade: GradeRecord = {
       id: String(row.id ?? `grd_${Math.random().toString(36).slice(2, 10)}`),
@@ -679,8 +689,8 @@ export function hydrateDatabasePayload(
       uploadedByRole:
         (String(row.uploadedByRole ?? 'student').trim() as UserRole) || 'student',
       uploadedByName: String(row.uploadedByName ?? '').trim(),
-      createdAt: String(row.createdAt ?? '').trim() || new Date().toISOString(),
-      updatedAt: String(row.updatedAt ?? '').trim() || new Date().toISOString(),
+      createdAt: String(row.createdAt ?? '').trim() || hydrationNow,
+      updatedAt: String(row.updatedAt ?? '').trim() || hydrationNow,
     };
     if (grade.studentUserId) {
       const list = gradesByUserId.get(grade.studentUserId) || [];
@@ -699,7 +709,7 @@ export function hydrateDatabasePayload(
   for (const row of db.VolunteerLogs) {
     const photos = safeParseJson<UploadedFileMeta[]>(
       row.photosJson,
-      parseUrlListToMeta(row.photoUrls, 'volunteer')
+      parseUrlListToMeta(row.photoUrls, 'volunteer', hydrationNow)
     );
     const statusRaw = String(row.approvalStatus ?? 'pending').trim();
     const approvalStatus: VolunteerRecord['approvalStatus'] =
@@ -722,7 +732,7 @@ export function hydrateDatabasePayload(
       advisorNote: String(row.advisorNote ?? '').trim(),
       reviewedBy: String(row.reviewedBy ?? '').trim() || undefined,
       reviewedAt: String(row.reviewedAt ?? '').trim() || undefined,
-      createdAt: String(row.createdAt ?? '').trim() || new Date().toISOString(),
+      createdAt: String(row.createdAt ?? '').trim() || hydrationNow,
     };
     if (vol.studentUserId) {
       const list = volunteersByUserId.get(vol.studentUserId) || [];
@@ -740,7 +750,7 @@ export function hydrateDatabasePayload(
   const seenStudentUserIds = new Set<string>();
 
   for (const row of db.Students) {
-    const parsedUser = parseUserRow(row, 'student');
+    const parsedUser = parseUserRow(row, 'student', hydrationNow);
     if (!parsedUser) continue;
     if (seenStudentUserIds.has(parsedUser.id)) continue;
     seenStudentUserIds.add(parsedUser.id);
@@ -789,19 +799,21 @@ export function hydrateDatabasePayload(
       statusColor: parsedBasic?.statusColor || fallbackStatusColor,
       profilePhoto:
         parsedBasic?.profilePhoto ||
-        (profilePhotoUrl ? buildFileMetaFromUrl(profilePhotoUrl, 'profile-photo') : null),
+        (profilePhotoUrl
+          ? buildFileMetaFromUrl(profilePhotoUrl, 'profile-photo', hydrationNow)
+          : null),
       idCardDocs:
         Array.isArray(parsedBasic?.idCardDocs) && parsedBasic!.idCardDocs.length > 0
           ? parsedBasic!.idCardDocs
-          : parseUrlListToMeta(idCardDocUrls, 'id-card'),
+          : parseUrlListToMeta(idCardDocUrls, 'id-card', hydrationNow),
       houseRegDocs:
         Array.isArray(parsedBasic?.houseRegDocs) && parsedBasic!.houseRegDocs.length > 0
           ? parsedBasic!.houseRegDocs
-          : parseUrlListToMeta(houseRegDocUrls, 'house-reg'),
+          : parseUrlListToMeta(houseRegDocUrls, 'house-reg', hydrationNow),
       housePhotos:
         Array.isArray(parsedBasic?.housePhotos) && parsedBasic!.housePhotos.length > 0
           ? parsedBasic!.housePhotos
-          : parseUrlListToMeta(housePhotoUrls, 'house-photo'),
+          : parseUrlListToMeta(housePhotoUrls, 'house-photo', hydrationNow),
       supportingDocs: Array.isArray(parsedBasic?.supportingDocs) ? parsedBasic!.supportingDocs : [],
       documentNote: parsedBasic?.documentNote ?? '',
     };
@@ -862,19 +874,25 @@ export function hydrateDatabasePayload(
     allUsersMap,
     workspaceConfig,
     rawDatabase: db,
-    loadedAt: new Date().toISOString(),
+    loadedAt: hydrationNow,
   };
 }
 
 let cachedState: HydratedDatabaseState | null = null;
+let lastLoadedAtMs = 0;
 let inflightLoadPromise: Promise<HydratedDatabaseState> | null = null;
 
 export function getCachedDatabaseState(): HydratedDatabaseState | null {
   return cachedState;
 }
 
+export function isDatabaseCacheFresh(maxAgeMs = 45_000): boolean {
+  return Boolean(cachedState && Date.now() - lastLoadedAtMs <= maxAgeMs);
+}
+
 export function clearCachedDatabaseState(): void {
   cachedState = null;
+  lastLoadedAtMs = 0;
 }
 
 async function fetchAppsScriptGet(url: string, timeoutMs = 30_000): Promise<Record<string, unknown>> {
@@ -960,6 +978,7 @@ export async function loadAllDatabaseFromSheets(forceRefresh = true): Promise<Hy
     const rawDb = (data.database || {}) as Partial<GoogleSheetsDatabasePayload>;
     const hydrated = hydrateDatabasePayload(rawDb);
     cachedState = hydrated;
+    lastLoadedAtMs = Date.now();
     return hydrated;
   })();
 
@@ -981,14 +1000,87 @@ export function buildSyncTableRequestPayload(
   };
 }
 
+interface PendingTableSync {
+  records: SheetRecordRow[];
+  resolvers: Array<() => void>;
+  rejecters: Array<(err: unknown) => void>;
+}
+
+const tableSyncRunning = new Map<GoogleSheetTableName, boolean>();
+const tableSyncPending = new Map<GoogleSheetTableName, PendingTableSync>();
+let pendingSyncCount = 0;
+const syncStatusListeners = new Set<(count: number) => void>();
+
+function updatePendingSyncCount(delta: number): void {
+  pendingSyncCount = Math.max(0, pendingSyncCount + delta);
+  syncStatusListeners.forEach((listener) => listener(pendingSyncCount));
+}
+
+export function getPendingSyncCount(): number {
+  return pendingSyncCount;
+}
+
+export function subscribePendingSyncCount(listener: (count: number) => void): () => void {
+  syncStatusListeners.add(listener);
+  return () => {
+    syncStatusListeners.delete(listener);
+  };
+}
+
+async function flushTableSyncQueue(table: GoogleSheetTableName): Promise<void> {
+  if (tableSyncRunning.get(table)) return;
+  tableSyncRunning.set(table, true);
+
+  try {
+    while (true) {
+      const next = tableSyncPending.get(table);
+      if (!next) break;
+      tableSyncPending.delete(table);
+
+      try {
+        await fetchAppsScriptPost(buildSyncTableRequestPayload(table, next.records));
+        if (cachedState) {
+          cachedState.rawDatabase[table] = next.records;
+        }
+        next.resolvers.forEach((resolve) => resolve());
+      } catch (err) {
+        next.rejecters.forEach((reject) => reject(err));
+      } finally {
+        updatePendingSyncCount(-1);
+      }
+    }
+  } finally {
+    tableSyncRunning.set(table, false);
+    if (tableSyncPending.has(table)) {
+      void flushTableSyncQueue(table);
+    }
+  }
+}
+
 export async function syncTableToSheets(
   table: GoogleSheetTableName,
   records: SheetRecordRow[]
 ): Promise<void> {
-  await fetchAppsScriptPost(buildSyncTableRequestPayload(table, records));
   if (cachedState) {
     cachedState.rawDatabase[table] = records;
   }
+
+  return new Promise<void>((resolve, reject) => {
+    const existing = tableSyncPending.get(table);
+    if (existing) {
+      existing.records = records;
+      existing.resolvers.push(resolve);
+      existing.rejecters.push(reject);
+    } else {
+      tableSyncPending.set(table, {
+        records,
+        resolvers: [resolve],
+        rejecters: [reject],
+      });
+      updatePendingSyncCount(1);
+    }
+    void flushTableSyncQueue(table);
+  });
 }
 
 export function buildUploadFileRequestPayload(params: {

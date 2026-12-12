@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { MotionConfig, motion } from 'motion/react';
 import { api } from './services/api';
+import { getPendingSyncCount } from './services/googleSheetsDb';
 import type { StudentFullRecord, UserAccount } from './types/scholarship';
 import { LoginPortal } from './components/LoginPortal';
 import { StudentDashboard, StudentSectionKey } from './components/StudentDashboard';
@@ -61,6 +62,17 @@ export default function App() {
 
   useEffect(() => {
     void bootstrapSession();
+  }, []);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (getPendingSyncCount() > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
   const handleAuthenticated = async (authedUser: UserAccount) => {

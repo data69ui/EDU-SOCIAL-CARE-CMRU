@@ -239,14 +239,15 @@ export function DashboardShell({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.12 }}
               onClick={() => onSetMobileMenuOpen(false)}
-              className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+              className="fixed inset-0 bg-slate-950/45"
             />
             <motion.aside
               initial={{ x: -260 }}
               animate={{ x: 0 }}
               exit={{ x: -260 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
               className="relative z-10 flex w-[256px] max-w-[85vw] flex-col shadow-xl border-r border-[#E8EFF8] dark:border-[#1E293B]"
             >
               <button

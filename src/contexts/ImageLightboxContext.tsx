@@ -67,11 +67,11 @@ export function ImageLightboxProvider({ children }: { children: ReactNode }) {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: 'easeOut' }}
+                transition={{ duration: prefersReducedMotion ? 0.01 : 0.1, ease: 'easeOut' }}
                 onClick={(e) => {
                   if (e.target === e.currentTarget) closeImage();
                 }}
-                className="no-print fixed inset-0 z-[120] flex flex-col items-center justify-center bg-slate-950/90 backdrop-blur-xs p-3 sm:p-6"
+                className="no-print fixed inset-0 z-[120] flex flex-col items-center justify-center bg-slate-950/90 p-3 sm:p-6"
               >
                 <div className="mb-3 flex w-full max-w-5xl items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-900/90 px-4 py-2.5 text-white shadow-lg">
                   <div className="flex min-w-0 items-center gap-2">
@@ -105,11 +105,11 @@ export function ImageLightboxProvider({ children }: { children: ReactNode }) {
                 </div>
 
                 <motion.div
-                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
                   animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0.01 : 0.18,
+                    duration: prefersReducedMotion ? 0.01 : 0.11,
                     ease: [0.16, 1, 0.3, 1],
                   }}
                   onClick={(e) => e.stopPropagation()}

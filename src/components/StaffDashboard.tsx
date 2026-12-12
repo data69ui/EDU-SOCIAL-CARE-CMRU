@@ -49,6 +49,9 @@ import type {
 import {
   ACADEMIC_YEARS,
   YEAR_LEVELS,
+  applyOptimisticApplicationReview,
+  applyOptimisticStudentStatusColor,
+  applyOptimisticVolunteerReview,
   buildPublicOverviewStats,
   calculateApprovedVolunteerHours,
   canDeleteUserAccount,
@@ -201,7 +204,10 @@ export function StaffDashboard({
     }
     setError(null);
     try {
-      const res = await api.getAllStudents();
+      const [res, usersRes] = await Promise.all([
+        api.getAllStudents(),
+        isAdmin ? api.getAdminUsers() : Promise.resolve(null),
+      ]);
       setStudents(res.students);
       setTeacherNames(res.teacherNames || []);
       if (res.students.length > 0 && !res.students.some((s) => s.user.id === gradeTargetStudentId)) {
@@ -209,8 +215,7 @@ export function StaffDashboard({
       } else if (res.students.length === 0) {
         setGradeTargetStudentId('');
       }
-      if (isAdmin) {
-        const usersRes = await api.getAdminUsers();
+      if (usersRes) {
         setAllUsers(usersRes.users);
       }
     } catch (err) {
@@ -351,27 +356,41 @@ export function StaffDashboard({
     studentUserId: string,
     payload: { status: ApplicationStatus; advisorComment: string }
   ) => {
-    await api.reviewApplication(studentUserId, payload);
+    const snapshot = students;
+    setError(null);
+    setStudents((prev) =>
+      applyOptimisticApplicationReview(prev, studentUserId, payload, currentUser.fullName)
+    );
     const msg = 'บันทึกผลการพิจารณาทุนและความคิดเห็นอาจารย์เรียบร้อยแล้ว';
     setToast(msg);
     showSaveSuccess(msg, 'บันทึกผลการพิจารณาเสร็จสิ้นแล้ว');
-    await loadData({ silent: true });
+
+    try {
+      await api.reviewApplication(studentUserId, payload);
+    } catch (err) {
+      setStudents(snapshot);
+      setError((err as Error).message);
+      throw err;
+    }
   };
 
   const handleUpdateStatusColor = async (
     studentUserId: string,
     statusColor: StudentStatusColor
   ) => {
-    setUpdatingColorStudentId(studentUserId);
+    const snapshot = students;
     setError(null);
+    setStudents((prev) => applyOptimisticStudentStatusColor(prev, studentUserId, statusColor));
+    const colorLabel = getStudentStatusColorMeta(statusColor).label;
+    const msg = `เปลี่ยนสถานะสีนักศึกษาเป็น "${colorLabel}" และซิงก์ลง Google Sheets เรียบร้อยแล้ว`;
+    setToast(msg);
+    showSaveSuccess(msg, 'อัปเดตสถานะสีเรียบร้อย');
+
+    setUpdatingColorStudentId(studentUserId);
     try {
       await api.updateStudentStatusColor(studentUserId, statusColor);
-      const colorLabel = getStudentStatusColorMeta(statusColor).label;
-      const msg = `เปลี่ยนสถานะสีนักศึกษาเป็น "${colorLabel}" และซิงก์ลง Google Sheets เรียบร้อยแล้ว`;
-      setToast(msg);
-      showSaveSuccess(msg, 'อัปเดตสถานะสีเรียบร้อย');
-      await loadData({ silent: true });
     } catch (err) {
+      setStudents(snapshot);
       setError((err as Error).message);
     } finally {
       setUpdatingColorStudentId(null);
@@ -383,23 +402,37 @@ export function StaffDashboard({
     approvalStatus: 'approved' | 'rejected',
     hours: number
   ) => {
+    const snapshot = students;
+    const advisorNote =
+      approvalStatus === 'approved'
+        ? `อนุมัติชั่วโมงจิตอาสา ${hours} ชั่วโมง โดย ${currentUser.fullName}`
+        : `ไม่อนุมัติรายการจิตอาสา โดย ${currentUser.fullName}`;
+    const approvedHours = approvalStatus === 'approved' ? hours : 0;
+
+    setError(null);
+    setStudents((prev) =>
+      applyOptimisticVolunteerReview(
+        prev,
+        volunteerId,
+        { approvalStatus, approvedHours, advisorNote },
+        currentUser.fullName
+      )
+    );
+    const msg =
+      approvalStatus === 'approved'
+        ? `อนุมัติ ${hours} ชั่วโมงจิตอาสาเรียบร้อยแล้ว`
+        : 'บันทึกการไม่อนุมัติรายการจิตอาสาแล้ว';
+    setToast(msg);
+    showSaveSuccess(msg, 'บันทึกการตรวจสอบจิตอาสาเสร็จสิ้นแล้ว');
+
     try {
       await api.reviewVolunteer(volunteerId, {
         approvalStatus,
-        approvedHours: approvalStatus === 'approved' ? hours : 0,
-        advisorNote:
-          approvalStatus === 'approved'
-            ? `อนุมัติชั่วโมงจิตอาสา ${hours} ชั่วโมง โดย ${currentUser.fullName}`
-            : `ไม่อนุมัติรายการจิตอาสา โดย ${currentUser.fullName}`,
+        approvedHours,
+        advisorNote,
       });
-      const msg =
-        approvalStatus === 'approved'
-          ? `อนุมัติ ${hours} ชั่วโมงจิตอาสาเรียบร้อยแล้ว`
-          : 'บันทึกการไม่อนุมัติรายการจิตอาสาแล้ว';
-      setToast(msg);
-      showSaveSuccess(msg, 'บันทึกการตรวจสอบจิตอาสาเสร็จสิ้นแล้ว');
-      await loadData({ silent: true });
     } catch (err) {
+      setStudents(snapshot);
       setError((err as Error).message);
     }
   };
@@ -2927,19 +2960,19 @@ export function StaffDashboard({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.01 : 0.15, ease: 'easeOut' }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.1, ease: 'easeOut' }}
             style={{ willChange: 'opacity' }}
             onClick={(e) => {
               if (e.target === e.currentTarget) setResetTargetUser(null);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
           >
             <motion.form
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
               animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 2 }}
               transition={{
-                duration: prefersReducedMotion ? 0.01 : 0.17,
+                duration: prefersReducedMotion ? 0.01 : 0.11,
                 ease: [0.16, 1, 0.3, 1],
               }}
               style={{ willChange: 'transform, opacity' }}
@@ -3054,19 +3087,19 @@ export function StaffDashboard({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0.01 : 0.15, ease: 'easeOut' }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.1, ease: 'easeOut' }}
             style={{ willChange: 'opacity' }}
             onClick={(e) => {
               if (!deletingUser && e.target === e.currentTarget) setDeleteTargetUser(null);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
           >
             <motion.div
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 8 }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
               animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 2 }}
               transition={{
-                duration: prefersReducedMotion ? 0.01 : 0.17,
+                duration: prefersReducedMotion ? 0.01 : 0.11,
                 ease: [0.16, 1, 0.3, 1],
               }}
               style={{ willChange: 'transform, opacity' }}

@@ -131,6 +131,7 @@ export function TeacherStudentDetailModal({
   const [savingReview, setSavingReview] = useState(false);
   const [savingColor, setSavingColor] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [renderPrintSheet, setRenderPrintSheet] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -167,10 +168,17 @@ export function TeacherStudentDetailModal({
       : [];
 
   const handleDownloadPdf = async () => {
-    if (!pdfSheetRef.current || downloadingPdf) return;
+    if (downloadingPdf) return;
     setDownloadingPdf(true);
+    setRenderPrintSheet(true);
     setLocalError(null);
     try {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+      if (!pdfSheetRef.current) {
+        throw new Error('ไม่สามารถเตรียมหน้าเอกสาร PDF ได้ กรุณาลองใหม่อีกครั้ง');
+      }
       const filename = buildStudentProfilePdfFilename(effectiveStudentId, effectiveYear);
       await exportElementToPdf(pdfSheetRef.current, filename, {
         orientation: 'portrait',
@@ -180,6 +188,7 @@ export function TeacherStudentDetailModal({
       setLocalError((err as Error).message || 'ไม่สามารถสร้างไฟล์ PDF ได้ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setDownloadingPdf(false);
+      setRenderPrintSheet(false);
     }
   };
 
@@ -217,16 +226,17 @@ export function TeacherStudentDetailModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0F172A]/65 backdrop-blur-[2px] p-3 sm:pt-8 sm:pb-10"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-3 sm:p-6"
     >
       <motion.div
-        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.98 }}
+        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.99 }}
         animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: prefersReducedMotion ? 0.01 : 0.18, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-5xl rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] shadow-2xl overflow-hidden"
+        transition={{ duration: prefersReducedMotion ? 0.01 : 0.1, ease: [0.16, 1, 0.3, 1] }}
+        style={{ willChange: 'transform, opacity' }}
+        className="flex max-h-[92vh] sm:max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl border border-[#DCE6F2] dark:border-[#1E293B] bg-white dark:bg-[#111827] shadow-2xl overflow-hidden"
       >
         {/* Top Header */}
-        <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC] dark:bg-[#0F172A] px-5 py-4">
+        <div className="shrink-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE6F2] dark:border-[#1E293B] bg-[#F4F8FC] dark:bg-[#0F172A] px-5 py-4">
           <div className="flex items-center gap-3 min-w-0">
             {basicInfo.profilePhoto?.url ? (
               <DriveImage
@@ -298,7 +308,7 @@ export function TeacherStudentDetailModal({
         </div>
 
         {/* Unified Scrollable Body */}
-        <div className="p-5 sm:p-6 space-y-6 text-sm text-[#0F172A] dark:text-[#E2E8F0]">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-6 text-sm text-[#0F172A] dark:text-[#E2E8F0]">
           {localError && (
             <div
               role="alert"
@@ -677,20 +687,22 @@ export function TeacherStudentDetailModal({
         </div>
       </motion.div>
 
-      {/* Off-screen A4 Print Sheet used by 1-click "ดาวน์โหลดเป็นไฟล์ PDF" */}
-      <div
-        aria-hidden="true"
-        className="fixed -left-[9999px] top-0 w-[794px] bg-white pointer-events-none opacity-100"
-      >
-        <StudentProfileA4Sheet
-          record={student}
-          currentUser={currentUser}
-          teacherNames={teacherNames}
-          orientation="portrait"
-          sheetRef={pdfSheetRef}
-          sheetId="teacher-modal-print-sheet"
-        />
-      </div>
+      {/* Off-screen A4 Print Sheet — lazy-mounted only while generating PDF */}
+      {renderPrintSheet && (
+        <div
+          aria-hidden="true"
+          className="fixed -left-[9999px] top-0 w-[794px] bg-white pointer-events-none opacity-100"
+        >
+          <StudentProfileA4Sheet
+            record={student}
+            currentUser={currentUser}
+            teacherNames={teacherNames}
+            orientation="portrait"
+            sheetRef={pdfSheetRef}
+            sheetId="teacher-modal-print-sheet"
+          />
+        </div>
+      )}
     </div>
   );
 }

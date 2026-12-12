@@ -1509,3 +1509,80 @@ export function formatStructuredAddress(
   return String(fallbackText || '').trim() || '-';
 }
 
+export function applyOptimisticStudentStatusColor(
+  students: StudentFullRecord[],
+  studentUserId: string,
+  statusColor: StudentStatusColor
+): StudentFullRecord[] {
+  return students.map((rec) =>
+    rec.user.id === studentUserId
+      ? {
+          ...rec,
+          basicInfo: {
+            ...rec.basicInfo,
+            statusColor,
+          },
+        }
+      : rec
+  );
+}
+
+export function applyOptimisticApplicationReview(
+  students: StudentFullRecord[],
+  studentUserId: string,
+  payload: { status: ApplicationStatus; advisorComment: string },
+  reviewerName: string,
+  reviewedAt = new Date().toISOString()
+): StudentFullRecord[] {
+  return students.map((rec) => {
+    if (rec.user.id !== studentUserId) return rec;
+    const baseApp =
+      rec.application ||
+      prefillApplicationFromBasicInfo(rec.basicInfo, null, rec.user.id);
+    return {
+      ...rec,
+      application: {
+        ...baseApp,
+        status: payload.status,
+        advisorComment: payload.advisorComment,
+        reviewedBy: reviewerName,
+        reviewedAt,
+        updatedAt: reviewedAt,
+      },
+    };
+  });
+}
+
+export function applyOptimisticVolunteerReview(
+  students: StudentFullRecord[],
+  volunteerId: string,
+  payload: {
+    approvalStatus: 'approved' | 'rejected' | 'pending';
+    approvedHours: number;
+    advisorNote: string;
+  },
+  reviewerName: string,
+  reviewedAt = new Date().toISOString()
+): StudentFullRecord[] {
+  return students.map((rec) => {
+    if (!rec.volunteers.some((v) => v.id === volunteerId)) return rec;
+    return {
+      ...rec,
+      volunteers: rec.volunteers.map((vol) =>
+        vol.id === volunteerId
+          ? {
+              ...vol,
+              approvalStatus: payload.approvalStatus,
+              approvedHours:
+                payload.approvalStatus === 'approved'
+                  ? Number(payload.approvedHours || vol.hours || 0)
+                  : 0,
+              advisorNote: payload.advisorNote,
+              reviewedBy: reviewerName,
+              reviewedAt,
+            }
+          : vol
+      ),
+    };
+  });
+}

@@ -43,6 +43,8 @@ export function DriveImage({
     <img
       src={imgSrc}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       title={zoomable ? `คลิกเพื่อขยายรูป: ${alt}` : alt}
       onClick={
